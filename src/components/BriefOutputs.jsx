@@ -157,6 +157,7 @@ export function BriefOutputs({
         <div className="mt-3 grid grid-cols-1 gap-2.5">
           {briefFields.map((field) => {
             const isTbc = field.value.trim() === 'To be confirmed';
+            const isNoneStated = field.value.trim() === 'None stated';
             return (
               <div key={field.key} className="space-y-1">
                 <div className="flex items-center justify-between">
@@ -168,12 +169,12 @@ export function BriefOutputs({
                   </label>
                   <span
                     className={`text-[11px] font-medium ${
-                      isTbc
+                      isTbc || isNoneStated
                         ? 'text-slate-500 dark:text-slate-400'
                         : 'text-emerald-700 dark:text-emerald-300'
                     }`}
                   >
-                    {isTbc ? 'Unresolved' : 'Confirmed'}
+                    {isTbc ? 'Unresolved' : isNoneStated ? 'None stated' : 'Confirmed'}
                   </span>
                 </div>
                 <input

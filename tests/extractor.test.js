@@ -93,11 +93,12 @@ describe('BriefReady Extractor & Brief Builder (14 Sample Fixtures)', () => {
     expect(questions).toHaveLength(0);
     expect(checklist.length).toBeGreaterThanOrEqual(4);
 
-    // Every one of the 12 core brief fields should be populated (not "To be confirmed")
-    const coreFields = briefFields.filter((f) => f.key !== 'constraints');
-    for (const f of coreFields) {
+    // Every one of the 12 core brief fields should be populated (not "To be confirmed"),
+    // and empty extra constraints should read "None stated" when all 12 decisions are settled
+    for (const f of briefFields) {
       expect(f.value).not.toBe('To be confirmed');
     }
+    expect(briefFields.find((f) => f.key === 'constraints').value).toBe('None stated');
   });
 
   it('escapes HTML tags safely and reconstructs exact plain text in highlight segments', () => {

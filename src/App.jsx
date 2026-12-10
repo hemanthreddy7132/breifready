@@ -414,7 +414,7 @@ export default function App() {
             role="alert"
             className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
           >
-            Could not load saved brief: {loadingBriefError}. You can still paste a request below in local mode.
+            Could not load saved brief: {loadingBriefError.replace(/\.+$/, '')}. You can still paste a request below in local mode.
           </div>
         )}
 
@@ -464,8 +464,9 @@ export default function App() {
               onToggleOption={handleToggleOption}
               onClearChosen={() => setChosenOptionIds(new Set())}
               onCopyChosen={(opts, pagesCount) => {
+                const unit = pagesCount === 1 ? 'page/screen' : 'pages/screens';
                 const lines = [
-                  `CHOSEN BY USER (Proposed Options — ${pagesCount} pages/screens)`,
+                  `CHOSEN BY USER (Proposed Options — ${pagesCount} ${unit})`,
                   '==============================================================',
                   ...opts.map((o) => `- ${o.label}`),
                 ];

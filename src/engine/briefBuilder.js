@@ -37,6 +37,9 @@ export function buildBriefOutputs(validatedItems, decisions) {
   const deliverableQuote = confirmedValue('deliverable');
   const platformQuote = confirmedValue('platform');
 
+  const all12Confirmed =
+    decisions.length > 0 && decisions.every((d) => d.status === 'Confirmed');
+
   const briefFields = [
     {
       key: 'deliverable',
@@ -119,8 +122,10 @@ export function buildBriefOutputs(validatedItems, decisions) {
       value:
         constraintAndRespItems.length > 0
           ? constraintAndRespItems.map((c) => c.quote).join('; ')
-          : 'To be confirmed',
-      confirmed: constraintAndRespItems.length > 0,
+          : all12Confirmed
+            ? 'None stated'
+            : 'To be confirmed',
+      confirmed: constraintAndRespItems.length > 0 || all12Confirmed,
     },
   ];
 

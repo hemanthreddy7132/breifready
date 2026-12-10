@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const LABEL_BADGES = {
   Confirmed:
@@ -25,6 +25,7 @@ export function ExtractionReview({
   isEmpty,
 }) {
   const [filter, setFilter] = useState('All');
+  const cardRefs = useRef(new Map());
 
   const counts = {
     All: items.length,
@@ -35,6 +36,23 @@ export function ExtractionReview({
 
   const filteredItems =
     filter === 'All' ? items : items.filter((it) => it.label === filter);
+
+  useEffect(() => {
+    if (!activeItemId) return;
+    const existsInItems = items.some((it) => it.id === activeItemId);
+    if (!existsInItems) return;
+
+    const inCurrentFilter = filteredItems.some((it) => it.id === activeItemId);
+    if (!inCurrentFilter && filter !== 'All') {
+      setFilter('All');
+      return;
+    }
+
+    const el = cardRefs.current.get(activeItemId);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [activeItemId, filter, items, filteredItems]);
 
   const confirmedDecisionsCount = decisions.filter((d) => d.status === 'Confirmed').length;
 
@@ -175,6 +193,10 @@ export function ExtractionReview({
               return (
                 <li
                   key={item.id}
+                  ref={(node) => {
+                    if (node) cardRefs.current.set(item.id, node);
+                    else cardRefs.current.delete(item.id);
+                  }}
                   onClick={() => onSelectItem?.(item.id)}
                   className={`rounded-lg border p-3 text-xs transition ${
                     isSelected
