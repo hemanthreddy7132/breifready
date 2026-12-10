@@ -1,18 +1,31 @@
+# Stage 1: Build the static frontend (dist/)
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY index.html vite.config.js ./
+COPY src ./src
+RUN npm run build
+
+# Stage 2: Production runtime serving both dist/ and /api/*
 FROM node:20-alpine
 
 WORKDIR /app
 
-# Install production dependencies only
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-# Copy backend server and shared validation/data modules
 COPY server ./server
 COPY src/engine/validator.js ./src/engine/validator.js
 COPY src/data/decisionList.js ./src/data/decisionList.js
+COPY --from=builder /app/dist ./dist
 
 ENV NODE_ENV=production
 ENV PORT=8787
+ENV HOST=0.0.0.0
 
 EXPOSE 8787
 
