@@ -23,10 +23,15 @@ npm run dev
 
 ### 2. Full Stack (Frontend + Express Backend + Optional Postgres)
 1. Copy `.env.example` to `.env` and adjust values if needed (never commit `.env`):
-   ```bash
-   cp .env.example .env
-   ```
-2. *(Optional)* Start PostgreSQL locally via Docker:
+   - **Bash (macOS / Linux / Git Bash)**:
+     ```bash
+     cp .env.example .env
+     ```
+   - **PowerShell (Windows)**:
+     ```powershell
+     Copy-Item .env.example .env
+     ```
+2. *(Optional)* Start PostgreSQL locally via Docker or point `DATABASE_URL` in `.env` at an existing Postgres instance, then apply migrations:
    ```bash
    docker compose up -d postgres
    npm run migrate
