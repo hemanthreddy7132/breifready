@@ -49,6 +49,11 @@ npm run test:e2e  # Playwright end-to-end tests against the built dist/ bundle
 ## Deployment
 See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Docker/VPS backend setup, HTTPS/CORS configuration, and PostgreSQL migration instructions. A production backend [Dockerfile](file:///a:/tryhackme/Dockerfile) is included.
 
+## Roadmap (Round 3 Planned Improvements)
+1. **Client reply loop with version history**: Paste client replies to turn `Missing`/`Unclear` items into `Confirmed` using verified reply quotes, view version diffs, and flag new scope.
+2. **Shareable client questionnaire**: Private, expiring, deletable, rate-limited no-login link for clients to answer open questions and import answers into the brief.
+3. **Extractor accuracy benchmark**: 60+ labelled client requests with automated precision/recall reporting and published benchmark results.
+
 ## Limitations
 - **Rule-based English extraction**: The offline deterministic engine uses structured English patterns in `src/data/`; unusual phrasing defaults to `Missing` / `"To be confirmed"` rather than guessing.
 - **Browser-only mode does not persist across reloads**: Reloading without using optional **Save brief** clears unsaved edits.
