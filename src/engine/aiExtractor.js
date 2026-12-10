@@ -1,0 +1,162 @@
+import { FIXED_DECISIONS } from '../data/decisionList.js';
+import { validateItems } from './validator.js';
+
+const VALID_DECISION_KEYS = new Set(FIXED_DECISIONS.map((d) => d.key));
+const VALID_LABELS = new Set(['Confirmed', 'Unclear', 'Missing']);
+const VALID_PRIORITIES = new Set(['blocking', 'high', 'medium', 'low']);
+
+/**
+ * Validates and normalizes strict JSON proposals from the optional AI layer.
+ * Throws if the top-level payload is invalid JSON or lacks a `proposals` array.
+ */
+export function parseStrictAiProposals(payload) {
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.proposals)) {
+    throw new Error('AI response must be a JSON object with a "proposals" array.');
+  }
+
+  const sanitized = [];
+  payload.proposals.forEach((raw, idx) => {
+    if (!raw || typeof raw !== 'object') return;
+    if (typeof raw.title !== 'string' || !raw.title.trim()) return;
+
+    const label = VALID_LABELS.has(raw.label) ? raw.label : 'Unclear';
+    const priority = VALID_PRIORITIES.has(String(raw.priority || '').toLowerCase())
+      ? String(raw.priority).toLowerCase()
+      : 'medium';
+    const decisionKey =
+      typeof raw.decisionKey === 'string' && VALID_DECISION_KEYS.has(raw.decisionKey)
+        ? raw.decisionKey
+        : null;
+
+    sanitized.push({
+      id: `ai-prop-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      label,
+      title: raw.title.trim().slice(0, 140),
+      quote: typeof raw.quote === 'string' ? raw.quote.trim() : '',
+      note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 300) : 'Proposed by optional AI layer.',
+      question: typeof raw.question === 'string' ? raw.question.trim().slice(0, 260) : '',
+      priority,
+      category: typeof raw.category === 'string' ? raw.category.trim() : 'ai-extra',
+      decisionKey,
+      source: 'ai',
+    });
+  });
+
+  return sanitized;
+}
+
+/**
+ * Runs all AI proposals through the exact same grounding validator and merges
+ * non-duplicate findings into the deterministic rule analysis.
+ */
+export function mergeAiProposals(rawText, ruleAnalysis, rawProposals) {
+  const existingQuotesLower = new Set(
+    ruleAnalysis.items
+      .filter((it) => it.quote)
+      .map((it) => it.quote.toLowerCase())
+  );
+
+  // Deduplicate AI items whose quote is already explicitly captured by rules
+  const novelProposals = rawProposals.filter((p) => {
+    if (!p.quote) return true; // Keep so validator explicitly catches/moves to Missing
+    return !existingQuotesLower.has(p.quote.toLowerCase());
+  });
+
+  const aiValidation = validateItems(rawText, novelProposals);
+
+  const combinedItems = [...ruleAnalysis.items, ...aiValidation.items];
+
+  const totalAttemptedQuotes =
+    ruleAnalysis.validatorStats.totalAttemptedQuotes + aiValidation.stats.totalAttemptedQuotes;
+  const verifiedQuotes =
+    ruleAnalysis.validatorStats.verifiedQuotes + aiValidation.stats.verifiedQuotes;
+  const failedQuotes =
+    ruleAnalysis.validatorStats.failedQuotes + aiValidation.stats.failedQuotes;
+
+  // Upgrade Missing decisions ONLY if an AI item is Confirmed AND verified
+  const updatedDecisions = ruleAnalysis.decisions.map((dec) => {
+    if (dec.status === 'Confirmed') return dec;
+    const verifiedMatch = aiValidation.items.find(
+      (it) => it.label === 'Confirmed' && it.verified === true && it.decisionKey === dec.key
+    );
+    if (!verifiedMatch) return dec;
+    return {
+      ...dec,
+      status: 'Confirmed',
+      quote: verifiedMatch.quote,
+      note: `${verifiedMatch.note} (Verified AI proposal)`,
+      question: '',
+    };
+  });
+
+  return {
+    ...ruleAnalysis,
+    items: combinedItems,
+    decisions: updatedDecisions,
+    validatorStats: {
+      verifiedQuotes,
+      totalAttemptedQuotes,
+      failedQuotes,
+      label: `${verifiedQuotes} of ${totalAttemptedQuotes} quotes verified`,
+    },
+    aiStats: {
+      proposed: rawProposals.length,
+      addedVerified: aiValidation.stats.verifiedQuotes,
+      rejected: aiValidation.stats.failedQuotes,
+    },
+  };
+}
+
+/**
+ * Calls the tiny server-side AI proxy with a strict timeout.
+ * Never throws uncaught errors; returns { ok, proposals, error, provider }.
+ */
+export async function requestAiExtraction(
+  rawText,
+  { endpoint = '/api/extract', timeoutMs = 10000, fetchImpl = fetch } = {}
+) {
+  if (!rawText || !rawText.trim()) {
+    return { ok: false, proposals: [], error: 'Paste a client request first.' };
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: rawText }),
+      signal: controller?.signal,
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        proposals: [],
+        error: data?.error || `AI endpoint unavailable (HTTP ${response.status}). Local rule analysis is active.`,
+      };
+    }
+
+    const proposals = parseStrictAiProposals(data);
+    return {
+      ok: true,
+      proposals,
+      provider: data?.provider || 'server',
+      error: null,
+    };
+  } catch (err) {
+    const isAbort = err?.name === 'AbortError';
+    return {
+      ok: false,
+      proposals: [],
+      error: isAbort
+        ? 'AI extraction timed out after 10s. Local rule analysis remains active.'
+        : 'AI endpoint unreachable. Local rule analysis remains active.',
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

@@ -1,0 +1,103 @@
+/**
+ * Fixed 12-item decision list required for every client request review.
+ * A decision is marked "Confirmed" ONLY when concrete, non-vague evidence
+ * is quoted directly from the pasted request; otherwise it is "Missing".
+ */
+export const FIXED_DECISIONS = [
+  {
+    key: 'deliverable',
+    title: 'Deliverable',
+    briefLabel: 'Deliverable',
+    priority: 'blocking',
+    missingNote: 'No concrete deliverable (e.g., website, online store, mobile app, dashboard) was clearly specified.',
+    missingQuestion: 'What exact deliverable are we building (e.g., marketing website, online store, mobile app, web dashboard)?',
+  },
+  {
+    key: 'platform',
+    title: 'Platform',
+    briefLabel: 'Target Platform',
+    priority: 'blocking',
+    missingNote: 'Target platform or delivery stack (Web, iOS, Android, Shopify, WordPress, etc.) is not stated.',
+    missingQuestion: 'Which platform(s) must this run on (e.g., responsive web, iOS, Android, Shopify, WordPress)?',
+  },
+  {
+    key: 'pageCount',
+    title: 'Number of pages or screens',
+    briefLabel: 'Pages / Screens',
+    priority: 'blocking',
+    missingNote: 'No explicit count or complete list of pages/screens was provided.',
+    missingQuestion: 'How many pages or screens are needed, and what are their names?',
+  },
+  {
+    key: 'featureList',
+    title: 'Feature list',
+    briefLabel: 'Confirmed Features',
+    priority: 'blocking',
+    missingNote: 'No specific functional features or integrations were explicitly listed.',
+    missingQuestion: 'What specific features or integrations must work at launch (e.g., forms, payments, auth, search)?',
+  },
+  {
+    key: 'deadline',
+    title: 'Deadline',
+    briefLabel: 'Deadline / Timeline',
+    priority: 'blocking',
+    missingNote: 'No concrete date or fixed timeframe was given.',
+    missingQuestion: 'What is the target launch date or fixed number of weeks for completion?',
+  },
+  {
+    key: 'budget',
+    title: 'Budget',
+    briefLabel: 'Budget',
+    priority: 'blocking',
+    missingNote: 'No budget figure, range, or rate was stated.',
+    missingQuestion: 'What is your approved budget or budget range for this project?',
+  },
+  {
+    key: 'contentSupply',
+    title: 'Who supplies content (text, images, logo)',
+    briefLabel: 'Content Responsibility',
+    priority: 'high',
+    missingNote: 'It is unclear who provides copy/text, images/media, and the logo.',
+    missingQuestion: 'Will you supply all text copy, photos/illustrations, and the logo, or should we create/source any of them?',
+  },
+  {
+    key: 'designStyle',
+    title: 'Design style',
+    briefLabel: 'Design Style',
+    priority: 'medium',
+    missingNote: 'No concrete design direction (brand guide, Figma file, palette, or reference site) was provided.',
+    missingQuestion: 'Do you have brand guidelines, a Figma/design file, or specific reference sites to follow?',
+  },
+  {
+    key: 'hostingDomain',
+    title: 'Hosting and domain',
+    briefLabel: 'Hosting & Domain',
+    priority: 'high',
+    missingNote: 'Hosting provider, domain ownership, and deployment responsibility were not mentioned.',
+    missingQuestion: 'Do you already own the domain and hosting account, or do you want us to set them up?',
+  },
+  {
+    key: 'usersRoles',
+    title: 'Users and roles',
+    briefLabel: 'Users & Roles',
+    priority: 'high',
+    missingNote: 'Target user types, login requirements, and permission roles were not specified.',
+    missingQuestion: 'Who will use the product, and do you need separate user roles (e.g., public visitor, customer, admin)?',
+  },
+  {
+    key: 'definitionOfDone',
+    title: 'Definition of done',
+    briefLabel: 'Definition of Done',
+    priority: 'high',
+    missingNote: 'Acceptance criteria, testing requirements, or handover conditions were not stated.',
+    missingQuestion: 'What specific criteria or handover items define "done" for final sign-off?',
+  },
+  {
+    key: 'revisions',
+    title: 'Number of revisions',
+    briefLabel: 'Revisions Included',
+    priority: 'medium',
+    missingNote: 'The number of included design/build revision rounds was not specified.',
+    missingQuestion: 'How many rounds of revisions should be included in the scope?',
+  },
+];
