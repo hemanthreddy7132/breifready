@@ -41,6 +41,10 @@ export function loadConfig(overrides = {}) {
     databaseUrl: env.DATABASE_URL ? String(env.DATABASE_URL).trim() : '',
     geminiApiKey: env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim() : '',
     geminiModel: env.GEMINI_MODEL || 'gemini-flash-lite-latest',
+    geminiFallbackModel:
+      env.GEMINI_FALLBACK_MODEL !== undefined
+        ? String(env.GEMINI_FALLBACK_MODEL).trim()
+        : 'gemini-flash-latest',
     openaiApiKey: env.OPENAI_API_KEY ? String(env.OPENAI_API_KEY).trim() : '',
     openaiModel: env.OPENAI_MODEL || 'gpt-4o-mini',
     aiTimeoutMs: Math.max(200, Number(env.AI_TIMEOUT_MS || 8000)),

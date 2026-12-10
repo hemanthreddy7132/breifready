@@ -658,4 +658,95 @@ describe('BriefReady Backend API (Supertest)', () => {
     );
     expect(validWithoutAiKey.ok).toBe(true);
   });
+
+  it('retries Gemini 503 after ~400ms delay, falls back to GEMINI_FALLBACK_MODEL, and succeeds', async () => {
+    const callLog = [];
+    const fallbackFetch = async (url) => {
+      callLog.push({ url, time: Date.now() });
+      if (url.includes('gemini-flash-lite-latest')) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      if (url.includes('gemini-flash-latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        proposals: [
+                          {
+                            label: 'Confirmed',
+                            title: 'SOC2 constraint',
+                            quote: 'SOC2 Type II',
+                            note: 'Security requirement',
+                            question: '',
+                            priority: 'high',
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const { app } = createApp({
+      config: makeTestConfig({
+        GEMINI_API_KEY: 'test-gemini',
+        GEMINI_MODEL: 'gemini-flash-lite-latest',
+        GEMINI_FALLBACK_MODEL: 'gemini-flash-latest',
+      }),
+      fetchImpl: fallbackFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app)
+      .post('/api/extract')
+      .send({ text: 'Build a React dashboard with SOC2 Type II compliance.' });
+
+    expect(res.status).toBe(200);
+    expect(callLog).toHaveLength(3);
+    expect(callLog[0].url).toContain('gemini-flash-lite-latest');
+    expect(callLog[1].url).toContain('gemini-flash-lite-latest');
+    expect(callLog[1].time - callLog[0].time).toBeGreaterThanOrEqual(350);
+    expect(callLog[2].url).toContain('gemini-flash-latest');
+    expect(res.body.proposals).toHaveLength(1);
+    expect(res.body.proposals[0].quote).toBe('SOC2 Type II');
+  });
+
+  it('returns "AI unavailable, rule-based review still works." when primary, retry, and fallback all return 429/503', async () => {
+    let calls = 0;
+    const allBusyFetch = async () => {
+      calls += 1;
+      return { ok: false, status: calls === 1 ? 503 : 429, json: async () => ({}) };
+    };
+
+    const { app } = createApp({
+      config: makeTestConfig({
+        GEMINI_API_KEY: 'test-gemini',
+        GEMINI_MODEL: 'gemini-flash-lite-latest',
+        GEMINI_FALLBACK_MODEL: 'gemini-flash-latest',
+      }),
+      fetchImpl: allBusyFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app)
+      .post('/api/extract')
+      .send({ text: 'Build a React website.' });
+
+    expect(calls).toBe(3);
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('AI_UPSTREAM_ERROR');
+    expect(res.body.error).toBe('AI unavailable, rule-based review still works.');
+  });
 });

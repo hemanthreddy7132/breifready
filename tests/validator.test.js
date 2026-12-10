@@ -126,6 +126,38 @@ describe('Grounding Validator & Optional AI Layer', () => {
     expect(merged.validatorStats.failedQuotes).toBe(1);
   });
 
+  it('drops AI proposals whose quote overlaps an already confirmed quote in mergeAiProposals', () => {
+    const reqText =
+      'We are building a cross-platform payment app (iOS and Android) with SOC2 Type II audit.';
+    const ruleAnalysis = analyzeRequest(reqText);
+
+    const parsed = parseStrictAiProposals({
+      proposals: [
+        {
+          label: 'Confirmed',
+          title: 'Overlapping payment app summary',
+          quote: 'We are building a cross-platform payment app (iOS and Android)',
+          note: 'Overlaps confirmed "payment app" and "iOS and Android"',
+          question: '',
+          priority: 'high',
+        },
+        {
+          label: 'Confirmed',
+          title: 'Compliance audit requirement',
+          quote: 'SOC2 Type II audit',
+          note: 'Non-overlapping confirmed constraint',
+          question: '',
+          priority: 'medium',
+        },
+      ],
+    });
+
+    const merged = mergeAiProposals(reqText, ruleAnalysis, parsed);
+    expect(merged.items.some((i) => i.title === 'Overlapping payment app summary')).toBe(false);
+    expect(merged.items.filter((i) => i.source === 'ai')).toHaveLength(1);
+    expect(merged.items.find((i) => i.source === 'ai').quote).toBe('SOC2 Type II audit');
+  });
+
   it('handles offline, failing, or timing-out AI endpoints gracefully without throwing', async () => {
     const failingFetch = async () => ({
       ok: false,

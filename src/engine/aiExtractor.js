@@ -56,10 +56,19 @@ export function mergeAiProposals(rawText, ruleAnalysis, rawProposals) {
       .map((it) => it.quote.toLowerCase())
   );
 
-  // Deduplicate AI items whose quote is already explicitly captured by rules
+  const confirmedQuotesLower = ruleAnalysis.items
+    .filter((it) => it.label === 'Confirmed' && it.quote)
+    .map((it) => it.quote.toLowerCase());
+
+  // Deduplicate AI items whose quote matches existing quotes or overlaps an already-Confirmed quote
   const novelProposals = rawProposals.filter((p) => {
     if (!p.quote) return true; // Keep so validator explicitly catches/moves to Missing
-    return !existingQuotesLower.has(p.quote.toLowerCase());
+    const qLower = p.quote.toLowerCase();
+    if (existingQuotesLower.has(qLower)) return false;
+    const overlapsConfirmed = confirmedQuotesLower.some(
+      (cq) => qLower.includes(cq) || cq.includes(qLower)
+    );
+    return !overlapsConfirmed;
   });
 
   const aiValidation = validateItems(rawText, novelProposals);

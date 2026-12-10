@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { validateItems } from '../src/engine/validator.js';
 import { FIXED_DECISIONS } from '../src/data/decisionList.js';
 
@@ -103,14 +104,15 @@ function parseStrictModelJson(rawText) {
   return parsed.proposals;
 }
 
-async function callProviderOnce(promptText, config, fetchImpl, timeoutMs) {
+async function callProviderOnce(promptText, config, fetchImpl, timeoutMs, modelOverride = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     if (config.geminiApiKey) {
+      const targetModel = modelOverride || config.geminiModel;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        config.geminiModel
+        targetModel
       )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
 
       const resp = await fetchImpl(url, {
@@ -130,7 +132,7 @@ async function callProviderOnce(promptText, config, fetchImpl, timeoutMs) {
         throw new ModelResponseError(
           `AI provider returned HTTP ${resp.status}.`,
           'AI_UPSTREAM_ERROR',
-          502,
+          resp.status === 503 || resp.status === 429 ? 503 : 502,
           resp.status
         );
       }
@@ -139,7 +141,7 @@ async function callProviderOnce(promptText, config, fetchImpl, timeoutMs) {
       const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
       return {
         provider: 'gemini',
-        model: config.geminiModel,
+        model: targetModel,
         upstreamStatus: resp.status,
         rawProposals: parseStrictModelJson(rawOut),
       };
@@ -328,14 +330,33 @@ export async function runVerifiedAiExtraction(
     ? `${SYSTEM_PROMPT}\n\nClient Request:\n"""\n${requestText}\n"""`
     : `Client Request:\n"""\n${requestText}\n"""`;
 
-  let providerResult;
-  const maxAttempts = 2; // initial attempt + 1 retry
+  const attemptModels = [model];
+  if (config.geminiApiKey) {
+    // Primary -> retry primary after 400ms on 503/429 (or 1 retry on other errors) -> optional fallback model
+    attemptModels.push(model);
+    if (config.geminiFallbackModel && config.geminiFallbackModel !== model) {
+      attemptModels.push(config.geminiFallbackModel);
+    }
+  } else {
+    attemptModels.push(model);
+  }
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+  let providerResult;
+  let lastError;
+
+  for (let idx = 0; idx < attemptModels.length; idx += 1) {
+    const targetModel = attemptModels[idx];
+    const isFallbackStep = config.geminiApiKey && idx === 2;
     try {
-      providerResult = await callProviderOnce(promptText, config, fetchImpl, config.aiTimeoutMs);
+      providerResult = await callProviderOnce(
+        promptText,
+        config,
+        fetchImpl,
+        config.aiTimeoutMs,
+        config.geminiApiKey ? targetModel : null
+      );
       logUpstreamEvent({
-        action: 'extract',
+        action: isFallbackStep ? 'extract_fallback' : 'extract',
         provider: providerResult.provider,
         model: providerResult.model,
         upstreamStatus: providerResult.upstreamStatus,
@@ -349,29 +370,55 @@ export async function runVerifiedAiExtraction(
       }
       break;
     } catch (err) {
+      lastError = err;
       logUpstreamEvent({
-        action: `extract_attempt_${attempt}`,
+        action: isFallbackStep ? 'extract_fallback' : `extract_attempt_${idx + 1}`,
         provider,
-        model,
+        model: targetModel,
         upstreamStatus: err?.upstreamStatus ?? null,
         errorType: err?.code || 'AI_ERROR',
         enableLogging,
       });
-      if (err?.code === 'AI_MALFORMED_JSON' || attempt === maxAttempts) {
+
+      const isTransientRateOrBusy = err?.upstreamStatus === 503 || err?.upstreamStatus === 429;
+
+      // Never retry malformed JSON; stop after attempt 2 unless a fallback model exists for 503/429
+      if (
+        err?.code === 'AI_MALFORMED_JSON' ||
+        (idx === 1 && !(isTransientRateOrBusy && attemptModels.length > 2)) ||
+        idx === attemptModels.length - 1
+      ) {
         if (tracker) {
           tracker.checkedAt = Date.now();
           tracker.available = false;
           tracker.provider = provider;
           tracker.reason = err?.code || 'AI_ERROR';
         }
+        const friendlyError =
+          err?.code === 'AI_TIMEOUT' || err?.code === 'AI_MALFORMED_JSON'
+            ? err.message
+            : 'AI unavailable, rule-based review still works.';
         return {
           ok: false,
-          status: err?.status || 502,
+          status: err?.status || 503,
           code: err?.code || 'AI_ERROR',
-          error: err?.message || 'AI extraction failed.',
+          error: friendlyError,
         };
       }
+
+      if (idx === 0 && isTransientRateOrBusy) {
+        await delay(400);
+      }
     }
+  }
+
+  if (!providerResult && lastError) {
+    return {
+      ok: false,
+      status: lastError?.status || 503,
+      code: lastError?.code || 'AI_ERROR',
+      error: 'AI unavailable, rule-based review still works.',
+    };
   }
 
   // Filter structurally valid items (every item MUST have non-empty quote and title)
