@@ -83,46 +83,74 @@ export default function App() {
     }, 2600);
   };
 
-  // Poll /api/health on mount (+ load ?brief=<token> if present)
+  // Poll /api/health on mount (+ retry if backend is online while cold DB wakes up, + load ?brief=<token> if present)
   useEffect(() => {
     let active = true;
+    const timers = [];
+
+    async function loadSavedFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('brief');
+      if (!token) return;
+
+      setLoadingSavedBrief(true);
+      const res = await loadBrief(token);
+      if (!active) return;
+      setLoadingSavedBrief(false);
+      if (!res.ok) {
+        setLoadingBriefError(res.error);
+        return;
+      }
+      const loaded = res.data;
+      skipNextDerivedSyncRef.current = true;
+      if (loaded.originalRequest) {
+        setRawText(loaded.originalRequest);
+      }
+      setBriefFields(loaded.brief);
+      setChecklist(loaded.checklist || []);
+      setQuestions(loaded.questions || []);
+      setHasManualEdits(true);
+      setSavedBriefInfo({
+        token: loaded.token,
+        expiresAt: loaded.expiresAt,
+        shareUrl: `${window.location.origin}/?brief=${loaded.token}`,
+        justCreated: false,
+      });
+    }
+
     async function init() {
       const health = await fetchHealth();
       if (!active) return;
       setBackendHealth(health);
       setHealthChecking(false);
 
-      const params = new URLSearchParams(window.location.search);
-      const token = params.get('brief');
-      if (token) {
-        setLoadingSavedBrief(true);
-        const res = await loadBrief(token);
-        if (!active) return;
-        setLoadingSavedBrief(false);
-        if (!res.ok) {
-          setLoadingBriefError(res.error);
-          return;
-        }
-        const loaded = res.data;
-        skipNextDerivedSyncRef.current = true;
-        if (loaded.originalRequest) {
-          setRawText(loaded.originalRequest);
-        }
-        setBriefFields(loaded.brief);
-        setChecklist(loaded.checklist || []);
-        setQuestions(loaded.questions || []);
-        setHasManualEdits(true);
-        setSavedBriefInfo({
-          token: loaded.token,
-          expiresAt: loaded.expiresAt,
-          shareUrl: `${window.location.origin}/?brief=${loaded.token}`,
-          justCreated: false,
-        });
+      await loadSavedFromUrl();
+      if (!active) return;
+
+      if (health.online && !health.database?.available) {
+        const retry1 = setTimeout(async () => {
+          if (!active) return;
+          const h1 = await fetchHealth();
+          if (!active) return;
+          setBackendHealth(h1);
+          if (h1.online && !h1.database?.available) {
+            const retry2 = setTimeout(async () => {
+              if (!active) return;
+              const h2 = await fetchHealth();
+              if (!active) return;
+              setBackendHealth(h2);
+            }, 8000);
+            timers.push(retry2);
+          }
+        }, 3000);
+        timers.push(retry1);
       }
     }
+
     init();
     return () => {
       active = false;
+      timers.forEach((t) => clearTimeout(t));
     };
   }, []);
 

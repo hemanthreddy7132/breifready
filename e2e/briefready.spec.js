@@ -130,4 +130,31 @@ test.describe('BriefReady E2E (Built App)', () => {
     await page.getByTestId('delete-saved-brief-btn').click();
     await expect(page.getByTestId('saved-brief-banner')).toHaveCount(0);
   });
+
+  test('retries /api/health when DB is cold-starting and enables Save brief once DB responds', async ({
+    page,
+  }) => {
+    const startMs = Date.now();
+    await page.route('**/api/health', async (route) => {
+      const dbReady = Date.now() - startMs >= 1500;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ok',
+          version: '1.0.0',
+          database: { available: dbReady },
+          ai: { configured: false, available: false, provider: null },
+        }),
+      });
+    });
+
+    await page.goto('/');
+    await expect(page.getByTestId('backend-status-pill')).toContainText('Backend: Online (Core only)');
+    await expect(page.getByTestId('save-brief-btn')).toBeDisabled();
+
+    // After ~3s automatic retry, DB becomes available and Save brief enables
+    await expect(page.getByTestId('save-brief-btn')).toBeEnabled({ timeout: 6000 });
+    await expect(page.getByTestId('backend-status-pill')).toContainText('Backend: Online (DB)');
+  });
 });
