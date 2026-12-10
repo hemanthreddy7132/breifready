@@ -1,0 +1,299 @@
+import React, { useState } from 'react';
+
+const PRIORITY_STYLES = {
+  blocking: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200',
+  high: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200',
+  medium: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
+  low: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400',
+};
+
+export function BriefOutputs({
+  briefFields,
+  onUpdateBriefField,
+  onResetEdits,
+  hasManualEdits,
+  checklist,
+  onToggleChecklistItem,
+  onUpdateChecklistText,
+  onRemoveChecklistItem,
+  onAddChecklistItem,
+  questions,
+  onUpdateQuestionText,
+  onRemoveQuestion,
+  onAddQuestion,
+  onCopyBrief,
+  onCopyChecklist,
+  onCopyQuestions,
+}) {
+  const [newChecklistText, setNewChecklistText] = useState('');
+  const [newQuestionText, setNewQuestionText] = useState('');
+
+  const handleAddChecklist = (e) => {
+    e.preventDefault();
+    if (!newChecklistText.trim()) return;
+    onAddChecklistItem(newChecklistText.trim());
+    setNewChecklistText('');
+  };
+
+  const handleAddQuestion = (e) => {
+    e.preventDefault();
+    if (!newQuestionText.trim()) return;
+    onAddQuestion(newQuestionText.trim());
+    setNewQuestionText('');
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Editable Draft Brief */}
+      <section
+        aria-labelledby="draft-brief-heading"
+        className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2
+              id="draft-brief-heading"
+              className="text-base font-semibold text-slate-900 dark:text-white"
+            >
+              3. Editable Draft Brief
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Built from confirmed details only. Every unresolved field reads “To be confirmed”. All fields are editable.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {hasManualEdits && (
+              <button
+                type="button"
+                onClick={onResetEdits}
+                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Reset edits
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onCopyBrief}
+              className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+            >
+              Copy Brief
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-2.5">
+          {briefFields.map((field) => {
+            const isTbc = field.value.trim() === 'To be confirmed';
+            return (
+              <div key={field.key} className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor={`brief-field-${field.key}`}
+                    className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    {field.label}
+                  </label>
+                  <span
+                    className={`text-[11px] font-medium ${
+                      isTbc
+                        ? 'text-slate-500 dark:text-slate-400'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {isTbc ? 'Unresolved' : 'Confirmed'}
+                  </span>
+                </div>
+                <input
+                  id={`brief-field-${field.key}`}
+                  type="text"
+                  value={field.value}
+                  onChange={(e) => onUpdateBriefField(field.key, e.target.value)}
+                  className={`w-full rounded-lg border px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none ${
+                    isTbc
+                      ? 'border-slate-200 bg-slate-50 italic text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400'
+                      : 'border-emerald-300 bg-emerald-50/40 font-medium text-slate-900 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-slate-100'
+                  }`}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Editable Deliverables Checklist */}
+      <section
+        aria-labelledby="deliverables-checklist-heading"
+        className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2
+              id="deliverables-checklist-heading"
+              className="text-base font-semibold text-slate-900 dark:text-white"
+            >
+              Deliverables Checklist
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Generated strictly from confirmed scope details.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCopyChecklist}
+            className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Copy Checklist
+          </button>
+        </div>
+
+        {checklist.length === 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400">
+            No confirmed deliverables yet — confirm scope with the client or add items manually below.
+          </div>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {checklist.map((item) => (
+              <li key={item.id} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={item.done}
+                  onChange={() => onToggleChecklistItem(item.id)}
+                  aria-label={`Mark "${item.text}" complete`}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                />
+                <input
+                  type="text"
+                  value={item.text}
+                  onChange={(e) => onUpdateChecklistText(item.id, e.target.value)}
+                  aria-label="Editable deliverable item"
+                  className={`flex-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 ${
+                    item.done ? 'line-through opacity-60' : ''
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => onRemoveChecklistItem(item.id)}
+                  aria-label="Remove deliverable item"
+                  className="rounded px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form onSubmit={handleAddChecklist} className="mt-3 flex gap-2">
+          <input
+            type="text"
+            value={newChecklistText}
+            onChange={(e) => setNewChecklistText(e.target.value)}
+            placeholder="Add custom deliverable item..."
+            aria-label="New deliverable item"
+            className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          />
+          <button
+            type="submit"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            Add
+          </button>
+        </form>
+      </section>
+
+      {/* Editable Prioritized Client Questions */}
+      <section
+        aria-labelledby="client-questions-heading"
+        className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2
+              id="client-questions-heading"
+              className="text-base font-semibold text-slate-900 dark:text-white"
+            >
+              Prioritized Client Questions
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Blocking questions appear first. Edit before copying to send to your client.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCopyQuestions}
+            className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Copy Questions
+          </button>
+        </div>
+
+        {questions.length === 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-emerald-300 bg-emerald-50/40 p-4 text-center text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+            No open questions — all 12 core decisions are confirmed.
+          </div>
+        ) : (
+          <ol className="mt-3 space-y-2">
+            {questions.map((q, index) => (
+              <li
+                key={q.id}
+                className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2 dark:border-slate-800 dark:bg-slate-950/60"
+              >
+                <span className="mt-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+                  {index + 1}.
+                </span>
+                <div className="flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                        PRIORITY_STYLES[q.priority] || PRIORITY_STYLES.medium
+                      }`}
+                    >
+                      {q.priority}
+                    </span>
+                    {q.quote && (
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        re: “{q.quote}”
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={q.question}
+                    onChange={(e) => onUpdateQuestionText(q.id, e.target.value)}
+                    aria-label={`Editable client question ${index + 1}`}
+                    className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRemoveQuestion(q.id)}
+                  aria-label={`Remove question ${index + 1}`}
+                  className="mt-1 rounded px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <form onSubmit={handleAddQuestion} className="mt-3 flex gap-2">
+          <input
+            type="text"
+            value={newQuestionText}
+            onChange={(e) => setNewQuestionText(e.target.value)}
+            placeholder="Add another client question..."
+            aria-label="New client question"
+            className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          />
+          <button
+            type="submit"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            Add
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}
