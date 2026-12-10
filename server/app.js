@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -20,6 +23,10 @@ import {
   validateSaveBriefBody,
   validateTokenParam,
 } from './validation.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DEFAULT_DIST_DIR = path.resolve(__dirname, '../dist');
 
 function maskLogPath(pathStr) {
   if (pathStr.startsWith('/api/briefs/')) {
@@ -43,6 +50,8 @@ export function createApp({
   pool = null,
   fetchImpl = fetch,
   enableLogging = true,
+  serveStatic = true,
+  staticDir = DEFAULT_DIST_DIR,
 } = {}) {
   const config =
     configOverrides && typeof configOverrides.port === 'number'
@@ -52,6 +61,7 @@ export function createApp({
   const app = express();
   const aiTracker = createAiHealthTracker();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
   // Security headers
   app.use(
@@ -120,7 +130,7 @@ export function createApp({
     legacyHeaders: false,
     handler: (_req, res) => {
       res.status(429).json({
-        error: 'AI extraction rate limit exceeded. Local rule analysis remains available.',
+        error: 'AI limit reached, rule-based review still works.',
         code: 'RATE_LIMITED',
       });
     },
@@ -287,6 +297,18 @@ export function createApp({
       code: 'NOT_FOUND',
     });
   });
+
+  // Serve built static frontend (dist/) + SPA fallback for non-API routes
+  const indexHtmlPath = path.join(staticDir, 'index.html');
+  if (serveStatic && fs.existsSync(indexHtmlPath)) {
+    app.use(express.static(staticDir, { index: 'index.html' }));
+    app.use((req, res, next) => {
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api')) {
+        return next();
+      }
+      return res.sendFile(indexHtmlPath);
+    });
+  }
 
   // Consistent JSON error handler
   app.use((err, _req, res, _next) => {

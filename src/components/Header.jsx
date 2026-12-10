@@ -29,9 +29,11 @@ export function Header({
 
   const aiUnavailableReason = !backendHealth?.online
     ? 'AI Assist unavailable (backend offline)'
-    : backendHealth?.ai?.configured
-      ? `AI Assist unavailable (live provider check failed${backendHealth?.ai?.reason ? `: ${backendHealth.ai.reason}` : ''})`
-      : 'AI Assist unavailable (no server API key configured)';
+    : backendHealth?.ai?.reason === 'AI_DAILY_CAP_REACHED'
+      ? 'AI limit reached, rule-based review still works.'
+      : backendHealth?.ai?.configured
+        ? `AI Assist unavailable (live provider check failed${backendHealth?.ai?.reason ? `: ${backendHealth.ai.reason}` : ''})`
+        : 'AI Assist unavailable (no server API key configured)';
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">

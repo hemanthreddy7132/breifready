@@ -25,13 +25,28 @@ Return STRICT JSON ONLY matching:
 }
 Every "quote" MUST be a non-empty verbatim substring copied from the input text.`;
 
+function getUtcDayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export function createAiHealthTracker() {
   return {
     checkedAt: 0,
     available: false,
     provider: null,
     reason: null,
+    inFlightProbe: null,
+    dailyDayKey: getUtcDayKey(),
+    dailyCount: 0,
   };
+}
+
+function syncDailyCounter(tracker) {
+  const today = getUtcDayKey();
+  if (tracker.dailyDayKey !== today) {
+    tracker.dailyDayKey = today;
+    tracker.dailyCount = 0;
+  }
 }
 
 export function getAiConfiguration(config) {
@@ -178,7 +193,8 @@ async function callProviderOnce(promptText, config, fetchImpl, timeoutMs) {
 
 /**
  * Reports `{ configured, available, provider, reason? }` for `/api/health`.
- * `available` is true ONLY if a recent live check succeeded.
+ * Caches live probes for `config.aiHealthTtlMs` (default 10 min) and deduplicates
+ * concurrent probes so `/api/health` never hammers Gemini on every request.
  */
 export async function checkAiHealth(
   config,
@@ -191,8 +207,19 @@ export async function checkAiHealth(
     return { configured: false, available: false, provider: null };
   }
 
+  syncDailyCounter(tracker);
+  const dailyCap = Number(config.aiDailyCap || 200);
+  if (tracker.dailyCount >= dailyCap) {
+    return {
+      configured: true,
+      available: false,
+      provider,
+      reason: 'AI_DAILY_CAP_REACHED',
+    };
+  }
+
   const now = Date.now();
-  const ttl = Number(config.aiHealthTtlMs || 300000);
+  const ttl = Number(config.aiHealthTtlMs || 600000);
   if (tracker.checkedAt > 0 && now - tracker.checkedAt < ttl && tracker.provider === provider) {
     return {
       configured: true,
@@ -202,49 +229,59 @@ export async function checkAiHealth(
     };
   }
 
+  if (tracker.inFlightProbe) {
+    return tracker.inFlightProbe;
+  }
+
   const probeTimeout = Math.min(Number(config.aiTimeoutMs || 8000), 4000);
   const probePrompt = config.geminiApiKey
     ? 'Return strict JSON: {"proposals":[]}'
     : 'Client Request:\n"""\nPing\n"""';
 
-  try {
-    const res = await callProviderOnce(probePrompt, config, fetchImpl, probeTimeout);
-    tracker.checkedAt = Date.now();
-    tracker.available = true;
-    tracker.provider = res.provider;
-    tracker.reason = null;
-    logUpstreamEvent({
-      action: 'health_probe',
-      provider: res.provider,
-      model: res.model,
-      upstreamStatus: res.upstreamStatus,
-      enableLogging,
-    });
-    return { configured: true, available: true, provider: res.provider };
-  } catch (err) {
-    tracker.checkedAt = Date.now();
-    tracker.available = false;
-    tracker.provider = provider;
-    tracker.reason = err?.code || 'AI_UPSTREAM_ERROR';
-    logUpstreamEvent({
-      action: 'health_probe',
-      provider,
-      model,
-      upstreamStatus: err?.upstreamStatus ?? null,
-      errorType: tracker.reason,
-      enableLogging,
-    });
-    return {
-      configured: true,
-      available: false,
-      provider,
-      reason: tracker.reason,
-    };
-  }
+  tracker.inFlightProbe = (async () => {
+    try {
+      const res = await callProviderOnce(probePrompt, config, fetchImpl, probeTimeout);
+      tracker.checkedAt = Date.now();
+      tracker.available = true;
+      tracker.provider = res.provider;
+      tracker.reason = null;
+      logUpstreamEvent({
+        action: 'health_probe',
+        provider: res.provider,
+        model: res.model,
+        upstreamStatus: res.upstreamStatus,
+        enableLogging,
+      });
+      return { configured: true, available: true, provider: res.provider };
+    } catch (err) {
+      tracker.checkedAt = Date.now();
+      tracker.available = false;
+      tracker.provider = provider;
+      tracker.reason = err?.code || 'AI_UPSTREAM_ERROR';
+      logUpstreamEvent({
+        action: 'health_probe',
+        provider,
+        model,
+        upstreamStatus: err?.upstreamStatus ?? null,
+        errorType: tracker.reason,
+        enableLogging,
+      });
+      return {
+        configured: true,
+        available: false,
+        provider,
+        reason: tracker.reason,
+      };
+    } finally {
+      tracker.inFlightProbe = null;
+    }
+  })();
+
+  return tracker.inFlightProbe;
 }
 
 /**
- * Calls the configured model with timeout + 1 retry on transient timeout/upstream failures,
+ * Calls the configured model with global daily cap + timeout + 1 retry on transient failures,
  * drops structurally invalid items, and passes every item through the shared grounding validator.
  */
 export async function runVerifiedAiExtraction(
@@ -262,6 +299,27 @@ export async function runVerifiedAiExtraction(
       code: 'AI_UNAVAILABLE',
       error: 'Optional AI extraction is not configured on this server.',
     };
+  }
+
+  const dailyCap = Number(config.aiDailyCap || 200);
+  if (tracker) {
+    syncDailyCounter(tracker);
+    if (tracker.dailyCount >= dailyCap) {
+      logUpstreamEvent({
+        action: 'extract_blocked',
+        provider,
+        model,
+        errorType: 'AI_DAILY_CAP_REACHED',
+        enableLogging,
+      });
+      return {
+        ok: false,
+        status: 429,
+        code: 'AI_DAILY_CAP_REACHED',
+        error: 'AI limit reached, rule-based review still works.',
+      };
+    }
+    tracker.dailyCount += 1;
   }
 
   const promptText = config.geminiApiKey

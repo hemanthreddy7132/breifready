@@ -2,19 +2,33 @@ import 'dotenv/config';
 
 export function loadConfig(overrides = {}) {
   const env = { ...process.env, ...overrides };
+  const nodeEnv = env.NODE_ENV || 'development';
 
-  const allowedOriginsRaw =
-    env.ALLOWED_ORIGINS ||
-    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173';
+  const hasExplicitAllowedOrigins = Boolean(
+    env.ALLOWED_ORIGINS && String(env.ALLOWED_ORIGINS).trim()
+  );
 
-  const allowedOrigins = allowedOriginsRaw
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
+  let allowedOrigins = [];
+  if (hasExplicitAllowedOrigins) {
+    allowedOrigins = String(env.ALLOWED_ORIGINS)
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+  } else if (env.RENDER_EXTERNAL_URL) {
+    allowedOrigins = [String(env.RENDER_EXTERNAL_URL).trim().replace(/\/$/, '')];
+  } else if (nodeEnv !== 'production') {
+    allowedOrigins = [
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      'http://localhost:4173',
+      'http://127.0.0.1:4173',
+    ];
+  }
 
   return {
     port: Number(env.PORT || 8787),
-    nodeEnv: env.NODE_ENV || 'development',
+    host: env.HOST || '0.0.0.0',
+    nodeEnv,
     version: env.APP_VERSION || '1.0.0',
     allowedOrigins,
     databaseUrl: env.DATABASE_URL ? String(env.DATABASE_URL).trim() : '',
@@ -23,13 +37,42 @@ export function loadConfig(overrides = {}) {
     openaiApiKey: env.OPENAI_API_KEY ? String(env.OPENAI_API_KEY).trim() : '',
     openaiModel: env.OPENAI_MODEL || 'gpt-4o-mini',
     aiTimeoutMs: Math.max(200, Number(env.AI_TIMEOUT_MS || 8000)),
-    aiHealthTtlMs: Math.max(1000, Number(env.AI_HEALTH_TTL_MS || 300000)),
+    aiHealthTtlMs: Math.max(1000, Number(env.AI_HEALTH_TTL_MS || 600000)),
+    aiDailyCap: Math.max(1, Number(env.AI_DAILY_CAP || 200)),
     jsonBodyLimit: env.JSON_BODY_LIMIT || '100kb',
     maxRequestChars: Math.max(100, Number(env.MAX_REQUEST_CHARS || 25000)),
     rateLimitWindowMs: Math.max(1000, Number(env.RATE_LIMIT_WINDOW_MS || 60000)),
     rateLimitGeneralMax: Math.max(1, Number(env.RATE_LIMIT_GENERAL_MAX || 120)),
-    rateLimitExtractMax: Math.max(1, Number(env.RATE_LIMIT_EXTRACT_MAX || 15)),
+    rateLimitExtractMax: Math.max(1, Number(env.RATE_LIMIT_EXTRACT_MAX || 10)),
     briefTtlDays: Math.max(1, Number(env.BRIEF_TTL_DAYS || 30)),
     cleanupIntervalMs: Math.max(1000, Number(env.CLEANUP_INTERVAL_MS || 3600000)),
   };
+}
+
+/**
+ * Validates required environment variables before booting in production.
+ * Note: GEMINI_API_KEY and OPENAI_API_KEY are optional — the app must still start without them.
+ */
+export function validateProductionEnv(config) {
+  if (config.nodeEnv !== 'production') {
+    return { ok: true, missing: [], error: null };
+  }
+
+  const missing = [];
+  if (!config.databaseUrl) {
+    missing.push('DATABASE_URL');
+  }
+  if (!config.allowedOrigins || config.allowedOrigins.length === 0) {
+    missing.push('ALLOWED_ORIGINS (or RENDER_EXTERNAL_URL)');
+  }
+
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      missing,
+      error: `Missing required production environment variable(s): ${missing.join(', ')}. Configure them before starting BriefReady in production.`,
+    };
+  }
+
+  return { ok: true, missing: [], error: null };
 }

@@ -1,9 +1,16 @@
-import { loadConfig } from './config.js';
+import { loadConfig, validateProductionEnv } from './config.js';
 import { cleanupExpiredBriefs, createPool, runMigrations } from './db.js';
 import { createApp } from './app.js';
 
 async function start() {
   const config = loadConfig();
+
+  const envCheck = validateProductionEnv(config);
+  if (!envCheck.ok) {
+    console.error(`[Startup Error] ${envCheck.error}`);
+    process.exit(1);
+  }
+
   const pool = createPool(config.databaseUrl);
 
   if (pool) {
@@ -20,10 +27,14 @@ async function start() {
     console.log('[DB] DATABASE_URL not set; running without optional Save brief database.');
   }
 
+  if (!config.geminiApiKey && !config.openaiApiKey) {
+    console.log('[AI] No GEMINI_API_KEY or OPENAI_API_KEY set; starting with rule-based extraction only.');
+  }
+
   const { app } = createApp({ config, pool });
 
-  const server = app.listen(config.port, () => {
-    console.log(`[BriefReady API] Listening on http://127.0.0.1:${config.port}`);
+  const server = app.listen(config.port, config.host, () => {
+    console.log(`[BriefReady API] Listening on http://${config.host}:${config.port}`);
   });
 
   // Periodic cleanup job for expired briefs (30-day TTL)

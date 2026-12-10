@@ -399,6 +399,7 @@ export default function App() {
             onSelectSample={handleSelectSample}
             aiAvailable={aiAvailable}
             aiConfigured={Boolean(backendHealth.ai?.configured)}
+            aiReason={backendHealth.ai?.reason || null}
             aiEnabled={aiEnabled}
             aiLoading={aiLoading}
             aiError={aiError}

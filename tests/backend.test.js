@@ -1,7 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.js';
-import { loadConfig } from '../server/config.js';
+import { loadConfig, validateProductionEnv } from '../server/config.js';
 import { cleanupExpiredBriefs } from '../server/db.js';
 
 /**
@@ -522,5 +525,128 @@ describe('BriefReady Backend API (Supertest)', () => {
     const getRes = await request(app).get('/api/briefs/abcdefghijklmnopqrstuvwxyz0123456789');
     expect(getRes.status).toBe(503);
     expect(getRes.body.code).toBe('DB_UNAVAILABLE');
+  });
+
+  it('caches /api/health AI probe across repeated requests and enforces global daily AI cap', async () => {
+    let probeCalls = 0;
+    const mockFetch = async () => {
+      probeCalls += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      proposals: [
+                        {
+                          label: 'Confirmed',
+                          title: 'Constraint: SSL',
+                          quote: 'SSL',
+                          note: 'Explicit SSL requirement',
+                          question: '',
+                          priority: 'medium',
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    };
+
+    const { app } = createApp({
+      config: makeTestConfig({
+        GEMINI_API_KEY: 'test-key',
+        AI_HEALTH_TTL_MS: '600000',
+        AI_DAILY_CAP: '2',
+        RATE_LIMIT_EXTRACT_MAX: '50',
+      }),
+      fetchImpl: mockFetch,
+      enableLogging: false,
+    });
+
+    // 5 consecutive /api/health calls should trigger only 1 upstream probe
+    for (let i = 0; i < 5; i += 1) {
+      const h = await request(app).get('/api/health');
+      expect(h.status).toBe(200);
+      expect(h.body.ai.available).toBe(true);
+    }
+    expect(probeCalls).toBe(1);
+
+    // 2 /api/extract calls succeed (daily cap = 2)
+    const ok1 = await request(app).post('/api/extract').send({ text: 'Website with SSL.' });
+    expect(ok1.status).toBe(200);
+    const ok2 = await request(app).post('/api/extract').send({ text: 'Website with SSL.' });
+    expect(ok2.status).toBe(200);
+
+    // 3rd call hits global daily cap
+    const capped = await request(app).post('/api/extract').send({ text: 'Website with SSL.' });
+    expect(capped.status).toBe(429);
+    expect(capped.body.code).toBe('AI_DAILY_CAP_REACHED');
+    expect(capped.body.error).toContain('AI limit reached, rule-based review still works');
+
+    // Subsequent /api/health reports available: false without hitting upstream
+    const afterCapHealth = await request(app).get('/api/health');
+    expect(afterCapHealth.status).toBe(200);
+    expect(afterCapHealth.body.ai.available).toBe(false);
+    expect(afterCapHealth.body.ai.reason).toBe('AI_DAILY_CAP_REACHED');
+  });
+
+  it('serves static dist/ frontend with SPA fallback for non-API GET routes', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'briefready-dist-'));
+    fs.writeFileSync(path.join(tmpDir, 'index.html'), '<!doctype html><html><body>BriefReady SPA</body></html>');
+
+    try {
+      const { app } = createApp({
+        config: makeTestConfig(),
+        staticDir: tmpDir,
+        serveStatic: true,
+        enableLogging: false,
+      });
+
+      const home = await request(app).get('/');
+      expect(home.status).toBe(200);
+      expect(home.text).toContain('BriefReady SPA');
+
+      const spaRoute = await request(app).get('/saved/some-view');
+      expect(spaRoute.status).toBe(200);
+      expect(spaRoute.text).toContain('BriefReady SPA');
+
+      const unknownApi = await request(app).get('/api/nonexistent');
+      expect(unknownApi.status).toBe(404);
+      expect(unknownApi.body.code).toBe('NOT_FOUND');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('validates required production env vars (DATABASE_URL required, GEMINI_API_KEY optional)', () => {
+    const missingDb = validateProductionEnv(
+      loadConfig({
+        NODE_ENV: 'production',
+        DATABASE_URL: '',
+        ALLOWED_ORIGINS: 'https://briefready.onrender.com',
+      })
+    );
+    expect(missingDb.ok).toBe(false);
+    expect(missingDb.missing).toContain('DATABASE_URL');
+
+    const validWithoutAiKey = validateProductionEnv(
+      loadConfig({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://user:pass@host:5432/db',
+        ALLOWED_ORIGINS: 'https://briefready.onrender.com',
+        GEMINI_API_KEY: '',
+        OPENAI_API_KEY: '',
+      })
+    );
+    expect(validWithoutAiKey.ok).toBe(true);
   });
 });

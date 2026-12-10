@@ -1,86 +1,87 @@
-# Deploying BriefReady
+# Deploying BriefReady (Single-Service Render Guide)
 
-BriefReady is intentionally split so the **static frontend** works standalone even if the backend or database is offline, while the **Node/Express backend + PostgreSQL** adds optional server-side AI extraction and expiring "Save brief" links.
-
----
-
-## 1. Frontend Deployment (Static Site)
-Host `dist/` on any static CDN (Vercel, Netlify, Cloudflare Pages, GitHub Pages):
-
-1. Build locally or in CI:
-   ```bash
-   npm ci
-   npm run build
-   ```
-2. Set the build environment variable (if using a separate backend domain):
-   ```env
-   VITE_API_BASE_URL=https://api.yourdomain.com
-   ```
-   *(Leave `VITE_API_BASE_URL` empty if your reverse proxy serves `/api/*` on the same domain.)*
-3. Configure your static host:
-   - **Build command**: `npm run build`
-   - **Output directory**: `dist`
-   - Enforce **HTTPS** (default on Vercel/Netlify/Cloudflare).
+BriefReady builds into a single Node/Express service where `server/index.js` serves both the built React frontend (`dist/`) and `/api/*` routes from the same origin, with PostgreSQL for optional `"Save brief"` persistence.
 
 ---
 
-## 2. Backend Deployment (Docker / Small VPS / Railway / Fly.io / Render)
+## 1. Single-Service Deploy on Render
 
-### Option A: Build & Run with Docker
-1. Build the backend image from the repository root:
-   ```bash
-   docker build -t briefready-api .
-   ```
-2. Run with environment variables (never bake secrets into the image):
-   ```bash
-   docker run -d \
-     --name briefready-api \
-     -p 8787:8787 \
-     -e NODE_ENV=production \
-     -e PORT=8787 \
-     -e ALLOWED_ORIGINS=https://your-frontend.example.com \
-     -e DATABASE_URL=postgresql://user:password@db-host:5432/briefready \
-     -e GEMINI_API_KEY=your_server_key_here \
-     briefready-api
-   ```
+### Step A — Create PostgreSQL Database on Render
+1. In the Render Dashboard, click **New +** → **PostgreSQL**.
+2. Name it `briefready-db`, choose your region and plan (Free or Starter), and click **Create Database**.
+3. Copy the **Internal Database URL** (starts with `postgresql://...`).
 
-### Option B: Small VPS (Node 20 + Reverse Proxy with HTTPS)
-1. Install Node.js 20+ and copy the repo (`package.json`, `package-lock.json`, `server/`, `src/engine/validator.js`, `src/data/decisionList.js`).
-2. Install production dependencies:
-   ```bash
-   npm ci --omit=dev
-   ```
-3. Create `/etc/briefready.env` (never commit `.env` to git; see `.env.example`):
-   ```env
-   NODE_ENV=production
-   PORT=8787
-   ALLOWED_ORIGINS=https://your-frontend.example.com
-   DATABASE_URL=postgresql://briefready:strong_password@127.0.0.1:5432/briefready
-   # Optional AI key (either Gemini or OpenAI)
-   GEMINI_API_KEY=
-   OPENAI_API_KEY=
-   RATE_LIMIT_WINDOW_MS=60000
-   RATE_LIMIT_GENERAL_MAX=120
-   RATE_LIMIT_EXTRACT_MAX=15
-   BRIEF_TTL_DAYS=30
-   ```
-4. Place Caddy or Nginx in front with TLS (Let's Encrypt) proxying `https://api.yourdomain.com` → `http://127.0.0.1:8787`.
+### Step B — Create Web Service on Render
+1. Click **New +** → **Web Service** and connect your GitHub repository (`hemanthreddy7132/breifready`).
+2. Configure build & start settings:
+   - **Runtime**: `Node` (Node 20+ per `package.json` `"engines"`)
+   - **Build Command**: `npm ci && npm run build`
+   - **Start Command**: `npm start` *(runs `node server/index.js`, binds `0.0.0.0:$PORT`)*
+   - **Health Check Path**: `/api/health`
+3. Configure **Environment Variables** in Render:
+
+| Variable | Required in Prod? | Value / Description |
+| --- | --- | --- |
+| `NODE_ENV` | Yes | `production` |
+| `DATABASE_URL` | Yes | Internal Database URL from Step A |
+| `ALLOWED_ORIGINS` | Yes (unless `RENDER_EXTERNAL_URL` is set) | Exact public origin, e.g. `https://briefready.onrender.com` |
+| `GEMINI_API_KEY` | Optional | Google AI Studio key (server-side only; app starts & runs locally without it) |
+| `GEMINI_MODEL` | Optional | `gemini-flash-lite-latest` (default) |
+| `OPENAI_API_KEY` | Optional | Alternative AI provider key if not using Gemini |
+| `OPENAI_MODEL` | Optional | `gpt-4o-mini` (default) |
+| `AI_TIMEOUT_MS` | Optional | `8000` |
+| `AI_HEALTH_TTL_MS` | Optional | `600000` (caches `/api/health` AI probe for 10 minutes) |
+| `AI_DAILY_CAP` | Optional | `200` (global daily cap on `/api/extract`) |
+| `RATE_LIMIT_WINDOW_MS` | Optional | `60000` |
+| `RATE_LIMIT_GENERAL_MAX` | Optional | `120` |
+| `RATE_LIMIT_EXTRACT_MAX` | Optional | `10` (per-IP `/api/extract` cap per window) |
+| `JSON_BODY_LIMIT` | Optional | `100kb` |
+| `MAX_REQUEST_CHARS` | Optional | `25000` |
+| `BRIEF_TTL_DAYS` | Optional | `30` |
+| `CLEANUP_INTERVAL_MS` | Optional | `3600000` |
+| `VITE_API_BASE_URL` | Leave unset / empty | Empty so frontend uses same-origin relative `/api/*` URLs |
+
+4. Click **Deploy Web Service**.
+   - On boot, `server/index.js` validates `DATABASE_URL` and `ALLOWED_ORIGINS`/`RENDER_EXTERNAL_URL`, applies `server/migrations/001_create_briefs.sql` automatically, and listens on `0.0.0.0:$PORT`.
+   - Note: Never commit `.env` or put API keys in `VITE_*` variables.
+
+### Step C — Post-Deploy Smoke Verification
+Once Render finishes deploying, run from your local terminal against the live URL:
+```bash
+node scripts/post-deploy-smoke.mjs https://your-service.onrender.com
+```
+This verifies:
+- `GET /` returns `200` (SPA HTML)
+- `GET /api/health` returns `200` with live database and AI probe status
+- `POST /api/extract` succeeds (`200` if AI is available, `503` if unconfigured)
+- `POST` → `GET` → `DELETE` → `GET (404)` `/api/briefs` round-trip works against Render PostgreSQL
 
 ---
 
-## 3. PostgreSQL Setup (Optional "Save brief" Feature)
-1. Provision PostgreSQL 16+ (managed Postgres or local via `docker compose up -d postgres`).
-2. Run the SQL migration once (also runs automatically on server startup if `DATABASE_URL` is reachable):
-   ```bash
-   npm run migrate
-   ```
-3. Verify `server/migrations/001_create_briefs.sql` created the `briefs` table with indexes on `token` and `expires_at`.
-4. The backend runs a periodic cleanup job (`CLEANUP_INTERVAL_MS`, default 1 hour) that deletes rows where `expires_at <= NOW()` (30-day default TTL).
+## 2. Docker Deployment (Alternative VPS / Container)
+If deploying the backend container standalone or with `dist/` built inside:
+```bash
+docker build -t briefready-api .
+docker run -d \
+  --name briefready-api \
+  -p 8787:8787 \
+  -e NODE_ENV=production \
+  -e PORT=8787 \
+  -e ALLOWED_ORIGINS=https://your-domain.example.com \
+  -e DATABASE_URL=postgresql://user:password@db-host:5432/briefready \
+  briefready-api
+```
+Place Caddy or Nginx in front for HTTPS TLS termination.
 
 ---
 
-## 4. CORS, HTTPS & Verification Checklist
-- `ALLOWED_ORIGINS` **must** match the exact `https://` origin of your deployed static frontend (comma-separated if multiple).
-- Verify `GET https://api.yourdomain.com/api/health` returns `200 OK` with expected `database.available` and `ai.available` flags.
-- Confirm `GET https://your-frontend.example.com` shows `Backend: Online (...)` in the header pill.
-- Keep `GEMINI_API_KEY` / `OPENAI_API_KEY` and `DATABASE_URL` strictly in platform/VPS environment secrets, never in `VITE_*` variables.
+## 3. Local Development Setup
+- Frontend + backend together (`http://localhost:5173` proxying `/api` to `http://127.0.0.1:8787`):
+  ```bash
+  npm run dev:all
+  ```
+- Local Postgres (Docker) + migration:
+  ```bash
+  docker compose up -d postgres
+  npm run migrate
+  ```
