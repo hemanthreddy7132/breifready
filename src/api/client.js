@@ -68,13 +68,13 @@ async function apiRequest(path, { method = 'GET', body, timeoutMs = 8000, fetchI
 }
 
 export async function fetchHealth(options) {
-  const res = await apiRequest('/api/health', { timeoutMs: 4000, ...options });
+  const res = await apiRequest('/api/health', { timeoutMs: 6000, ...options });
   if (!res.ok || !res.data) {
     return {
       online: false,
       version: null,
       database: { available: false, reason: res.error },
-      ai: { available: false, provider: null },
+      ai: { configured: false, available: false, provider: null },
       error: res.error,
     };
   }
@@ -82,7 +82,12 @@ export async function fetchHealth(options) {
     online: true,
     version: res.data.version || '1.0.0',
     database: res.data.database || { available: false },
-    ai: res.data.ai || { available: false, provider: null },
+    ai: {
+      configured: Boolean(res.data.ai?.configured),
+      available: Boolean(res.data.ai?.available),
+      provider: res.data.ai?.provider || null,
+      reason: res.data.ai?.reason || null,
+    },
     error: null,
   };
 }

@@ -49,21 +49,37 @@ async function runSmoke() {
     assert.equal(extractBadJson.code, 'EMPTY_TEXT');
     console.log('[smoke] POST /api/extract (empty) -> 400 EMPTY_TEXT');
 
-    // 3. Extract valid text check (200 if upstream AI succeeds, 502/503/504 if unconfigured/unreachable)
+    // 3. Extract valid text check:
+    // If an AI key is configured, health MUST report ai.available === true and extract MUST return 200 (502/504 FAIL).
+    // If no AI key is configured, extract returns 503 AI_UNAVAILABLE.
     const extractOk = await fetch(`${base}/api/extract`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: 'Build a React website by August 1, 2026.' }),
+      body: JSON.stringify({
+        text: 'Build a React website with a contact form and Stripe checkout by August 1, 2026.',
+      }),
     });
-    assert.ok(
-      [200, 502, 503, 504].includes(extractOk.status),
-      `Unexpected extract status: ${extractOk.status}`
-    );
     const extractOkJson = await extractOk.json().catch(() => ({}));
-    console.log(
-      `[smoke] POST /api/extract (valid) -> ${extractOk.status}`,
-      extractOkJson.code ? `(${extractOkJson.code})` : '(verified proposals)'
-    );
+
+    if (health.ai?.configured) {
+      assert.equal(
+        health.ai.available,
+        true,
+        `AI key is configured but /api/health reported ai.available=false (${health.ai.reason || 'unknown'})`
+      );
+      assert.equal(
+        extractOk.status,
+        200,
+        `Expected 200 from /api/extract when AI key is configured, got ${extractOk.status} (${extractOkJson.code || extractOkJson.error})`
+      );
+      assert.ok(Array.isArray(extractOkJson.proposals), 'Expected proposals array in 200 response');
+      console.log(
+        `[smoke] POST /api/extract (live AI) -> 200 (proposals=${extractOkJson.proposals.length}, rejected=${extractOkJson.rejectedCount})`
+      );
+    } else {
+      assert.equal(extractOk.status, 503, `Expected 503 when unconfigured, got ${extractOk.status}`);
+      console.log('[smoke] POST /api/extract (unconfigured) -> 503 AI_UNAVAILABLE');
+    }
 
     // 4. Briefs save/load/delete (or 503 DB_UNAVAILABLE if no Postgres running)
     const saveRes = await fetch(`${base}/api/briefs`, {

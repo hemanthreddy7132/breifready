@@ -44,7 +44,7 @@ export default function App() {
     online: false,
     version: null,
     database: { available: false },
-    ai: { available: false, provider: null },
+    ai: { configured: false, available: false, provider: null },
   });
 
   // Optional AI layer (OFF by default)
@@ -398,6 +398,7 @@ export default function App() {
             onClear={handleClear}
             onSelectSample={handleSelectSample}
             aiAvailable={aiAvailable}
+            aiConfigured={Boolean(backendHealth.ai?.configured)}
             aiEnabled={aiEnabled}
             aiLoading={aiLoading}
             aiError={aiError}

@@ -10,7 +10,11 @@ import {
   getBriefRecordByToken,
   saveBriefRecord,
 } from './db.js';
-import { getAiAvailability, runVerifiedAiExtraction } from './aiService.js';
+import {
+  checkAiHealth,
+  createAiHealthTracker,
+  runVerifiedAiExtraction,
+} from './aiService.js';
 import {
   validateExtractBody,
   validateSaveBriefBody,
@@ -36,6 +40,7 @@ export function createApp({
       : loadConfig(configOverrides);
 
   const app = express();
+  const aiTracker = createAiHealthTracker();
   app.disable('x-powered-by');
 
   // Security headers
@@ -116,7 +121,7 @@ export function createApp({
   // GET /api/health
   app.get('/api/health', async (_req, res) => {
     const database = await checkDatabaseHealth(pool);
-    const ai = getAiAvailability(config);
+    const ai = await checkAiHealth(config, fetchImpl, aiTracker, { enableLogging });
     res.json({
       status: 'ok',
       version: config.version,
@@ -135,7 +140,9 @@ export function createApp({
       });
     }
 
-    const result = await runVerifiedAiExtraction(validation.text, config, fetchImpl);
+    const result = await runVerifiedAiExtraction(validation.text, config, fetchImpl, aiTracker, {
+      enableLogging,
+    });
     if (!result.ok) {
       return res.status(result.status).json({
         error: result.error,

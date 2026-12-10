@@ -93,11 +93,19 @@ function makeTestConfig(overrides = {}) {
 }
 
 describe('BriefReady Backend API (Supertest)', () => {
-  it('GET /api/health reports status, version, database, and AI availability', async () => {
+  it('GET /api/health reports status, version, database, and AI availability after live probe', async () => {
     const pool = createFakePgPool();
+    const okAiFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '{"proposals":[]}' }] } }],
+      }),
+    });
     const { app } = createApp({
       config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini-key' }),
       pool,
+      fetchImpl: okAiFetch,
       enableLogging: false,
     });
 
@@ -108,11 +116,32 @@ describe('BriefReady Backend API (Supertest)', () => {
       status: 'ok',
       version: '1.0.0',
       database: { available: true },
-      ai: { available: true, provider: 'gemini' },
+      ai: { configured: true, available: true, provider: 'gemini' },
     });
   });
 
-  it('GET /api/health reports degraded DB/AI cleanly when unconfigured or DB offline', async () => {
+  it('GET /api/health reports ai.configured=true and ai.available=false when live AI probe fails', async () => {
+    const downPool = createFakePgPool({ failQueries: true });
+    const failingAiFetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+    const { app } = createApp({
+      config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini-key' }),
+      pool: downPool,
+      fetchImpl: failingAiFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.database.available).toBe(false);
+    expect(res.body.ai).toEqual({
+      configured: true,
+      available: false,
+      provider: 'gemini',
+      reason: 'AI_UPSTREAM_ERROR',
+    });
+  });
+
+  it('GET /api/health reports ai.configured=false and ai.available=false when unconfigured', async () => {
     const downPool = createFakePgPool({ failQueries: true });
     const { app } = createApp({
       config: makeTestConfig(),
@@ -123,7 +152,7 @@ describe('BriefReady Backend API (Supertest)', () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.database.available).toBe(false);
-    expect(res.body.ai).toEqual({ available: false, provider: null });
+    expect(res.body.ai).toEqual({ configured: false, available: false, provider: null });
   });
 
   it('enforces restricted CORS origins', async () => {

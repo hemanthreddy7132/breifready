@@ -8,6 +8,7 @@ export function RequestInput({
   onClear,
   onSelectSample,
   aiAvailable,
+  aiConfigured,
   aiEnabled,
   aiLoading,
   aiError,
@@ -101,9 +102,11 @@ export function RequestInput({
 
         {!aiAvailable && (
           <span className="text-slate-500 dark:text-slate-400" data-testid="ai-unavailable-note">
-            {backendOnline
-              ? 'AI Assist disabled (no server API key configured).'
-              : 'AI Assist disabled (backend offline — local rule extraction active).'}
+            {!backendOnline
+              ? 'AI Assist disabled (backend offline — local rule extraction active).'
+              : aiConfigured
+                ? 'AI Assist disabled (live AI provider check failed — local rule extraction active).'
+                : 'AI Assist disabled (no server API key configured).'}
           </span>
         )}
 

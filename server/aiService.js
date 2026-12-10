@@ -25,19 +25,44 @@ Return STRICT JSON ONLY matching:
 }
 Every "quote" MUST be a non-empty verbatim substring copied from the input text.`;
 
-export function getAiAvailability(config) {
+export function createAiHealthTracker() {
+  return {
+    checkedAt: 0,
+    available: false,
+    provider: null,
+    reason: null,
+  };
+}
+
+export function getAiConfiguration(config) {
   if (config.geminiApiKey) {
-    return { available: true, provider: 'gemini' };
+    return { configured: true, provider: 'gemini', model: config.geminiModel };
   }
   if (config.openaiApiKey) {
-    return { available: true, provider: 'openai' };
+    return { configured: true, provider: 'openai', model: config.openaiModel };
   }
-  return { available: false, provider: null };
+  return { configured: false, provider: null, model: null };
+}
+
+class ModelResponseError extends Error {
+  constructor(message, code, status = 502, upstreamStatus = null) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.upstreamStatus = upstreamStatus;
+  }
+}
+
+function logUpstreamEvent({ action, provider, model, upstreamStatus, errorType, enableLogging }) {
+  if (!enableLogging) return;
+  const statusPart = upstreamStatus != null ? ` status=${upstreamStatus}` : '';
+  const errPart = errorType ? ` errorType=${errorType}` : '';
+  console.log(`[AI] action=${action} provider=${provider} model=${model}${statusPart}${errPart}`);
 }
 
 function parseStrictModelJson(rawText) {
   if (typeof rawText !== 'string' || !rawText.trim()) {
-    throw new ModelResponseError('AI model returned an empty response.', 'AI_MALFORMED_JSON');
+    throw new ModelResponseError('AI model returned an empty response.', 'AI_MALFORMED_JSON', 502, 200);
   }
   const stripped = rawText
     .replace(/^```(?:json)?\s*/i, '')
@@ -48,30 +73,24 @@ function parseStrictModelJson(rawText) {
   try {
     parsed = JSON.parse(stripped);
   } catch {
-    throw new ModelResponseError('AI model returned invalid JSON.', 'AI_MALFORMED_JSON');
+    throw new ModelResponseError('AI model returned invalid JSON.', 'AI_MALFORMED_JSON', 502, 200);
   }
 
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.proposals)) {
     throw new ModelResponseError(
       'AI model JSON did not match { "proposals": [] } schema.',
-      'AI_MALFORMED_JSON'
+      'AI_MALFORMED_JSON',
+      502,
+      200
     );
   }
 
   return parsed.proposals;
 }
 
-class ModelResponseError extends Error {
-  constructor(message, code, status = 502) {
-    super(message);
-    this.code = code;
-    this.status = status;
-  }
-}
-
-async function callProviderOnce(requestText, config, fetchImpl) {
+async function callProviderOnce(promptText, config, fetchImpl, timeoutMs) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), config.aiTimeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     if (config.geminiApiKey) {
@@ -84,12 +103,7 @@ async function callProviderOnce(requestText, config, fetchImpl) {
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: `${SYSTEM_PROMPT}\n\nClient Request:\n"""\n${requestText}\n"""` }],
-            },
-          ],
+          contents: [{ role: 'user', parts: [{ text: promptText }] }],
           generationConfig: {
             temperature: 0.1,
             responseMimeType: 'application/json',
@@ -101,13 +115,19 @@ async function callProviderOnce(requestText, config, fetchImpl) {
         throw new ModelResponseError(
           `AI provider returned HTTP ${resp.status}.`,
           'AI_UPSTREAM_ERROR',
-          502
+          502,
+          resp.status
         );
       }
 
       const data = await resp.json();
       const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      return { provider: 'gemini', rawProposals: parseStrictModelJson(rawOut) };
+      return {
+        provider: 'gemini',
+        model: config.geminiModel,
+        upstreamStatus: resp.status,
+        rawProposals: parseStrictModelJson(rawOut),
+      };
     }
 
     const resp = await fetchImpl('https://api.openai.com/v1/chat/completions', {
@@ -123,7 +143,7 @@ async function callProviderOnce(requestText, config, fetchImpl) {
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: `Client Request:\n"""\n${requestText}\n"""` },
+          { role: 'user', content: promptText },
         ],
       }),
     });
@@ -132,21 +152,94 @@ async function callProviderOnce(requestText, config, fetchImpl) {
       throw new ModelResponseError(
         `AI provider returned HTTP ${resp.status}.`,
         'AI_UPSTREAM_ERROR',
-        502
+        502,
+        resp.status
       );
     }
 
     const data = await resp.json();
     const rawOut = data?.choices?.[0]?.message?.content || '';
-    return { provider: 'openai', rawProposals: parseStrictModelJson(rawOut) };
+    return {
+      provider: 'openai',
+      model: config.openaiModel,
+      upstreamStatus: resp.status,
+      rawProposals: parseStrictModelJson(rawOut),
+    };
   } catch (err) {
     if (err?.name === 'AbortError') {
-      throw new ModelResponseError('AI model request timed out.', 'AI_TIMEOUT', 504);
+      throw new ModelResponseError('AI model request timed out.', 'AI_TIMEOUT', 504, 'TIMEOUT');
     }
     if (err instanceof ModelResponseError) throw err;
-    throw new ModelResponseError('Failed to reach AI provider.', 'AI_UPSTREAM_ERROR', 502);
+    throw new ModelResponseError('Failed to reach AI provider.', 'AI_UPSTREAM_ERROR', 502, 'NETWORK_ERROR');
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Reports `{ configured, available, provider, reason? }` for `/api/health`.
+ * `available` is true ONLY if a recent live check succeeded.
+ */
+export async function checkAiHealth(
+  config,
+  fetchImpl = fetch,
+  tracker = createAiHealthTracker(),
+  { enableLogging = true } = {}
+) {
+  const { configured, provider, model } = getAiConfiguration(config);
+  if (!configured) {
+    return { configured: false, available: false, provider: null };
+  }
+
+  const now = Date.now();
+  const ttl = Number(config.aiHealthTtlMs || 300000);
+  if (tracker.checkedAt > 0 && now - tracker.checkedAt < ttl && tracker.provider === provider) {
+    return {
+      configured: true,
+      available: tracker.available,
+      provider,
+      ...(tracker.reason ? { reason: tracker.reason } : {}),
+    };
+  }
+
+  const probeTimeout = Math.min(Number(config.aiTimeoutMs || 8000), 4000);
+  const probePrompt = config.geminiApiKey
+    ? 'Return strict JSON: {"proposals":[]}'
+    : 'Client Request:\n"""\nPing\n"""';
+
+  try {
+    const res = await callProviderOnce(probePrompt, config, fetchImpl, probeTimeout);
+    tracker.checkedAt = Date.now();
+    tracker.available = true;
+    tracker.provider = res.provider;
+    tracker.reason = null;
+    logUpstreamEvent({
+      action: 'health_probe',
+      provider: res.provider,
+      model: res.model,
+      upstreamStatus: res.upstreamStatus,
+      enableLogging,
+    });
+    return { configured: true, available: true, provider: res.provider };
+  } catch (err) {
+    tracker.checkedAt = Date.now();
+    tracker.available = false;
+    tracker.provider = provider;
+    tracker.reason = err?.code || 'AI_UPSTREAM_ERROR';
+    logUpstreamEvent({
+      action: 'health_probe',
+      provider,
+      model,
+      upstreamStatus: err?.upstreamStatus ?? null,
+      errorType: tracker.reason,
+      enableLogging,
+    });
+    return {
+      configured: true,
+      available: false,
+      provider,
+      reason: tracker.reason,
+    };
   }
 }
 
@@ -154,9 +247,15 @@ async function callProviderOnce(requestText, config, fetchImpl) {
  * Calls the configured model with timeout + 1 retry on transient timeout/upstream failures,
  * drops structurally invalid items, and passes every item through the shared grounding validator.
  */
-export async function runVerifiedAiExtraction(requestText, config, fetchImpl = fetch) {
-  const aiStatus = getAiAvailability(config);
-  if (!aiStatus.available) {
+export async function runVerifiedAiExtraction(
+  requestText,
+  config,
+  fetchImpl = fetch,
+  tracker = null,
+  { enableLogging = true } = {}
+) {
+  const { configured, provider, model } = getAiConfiguration(config);
+  if (!configured) {
     return {
       ok: false,
       status: 503,
@@ -165,18 +264,46 @@ export async function runVerifiedAiExtraction(requestText, config, fetchImpl = f
     };
   }
 
+  const promptText = config.geminiApiKey
+    ? `${SYSTEM_PROMPT}\n\nClient Request:\n"""\n${requestText}\n"""`
+    : `Client Request:\n"""\n${requestText}\n"""`;
+
   let providerResult;
-  let lastError;
   const maxAttempts = 2; // initial attempt + 1 retry
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      providerResult = await callProviderOnce(requestText, config, fetchImpl);
+      providerResult = await callProviderOnce(promptText, config, fetchImpl, config.aiTimeoutMs);
+      logUpstreamEvent({
+        action: 'extract',
+        provider: providerResult.provider,
+        model: providerResult.model,
+        upstreamStatus: providerResult.upstreamStatus,
+        enableLogging,
+      });
+      if (tracker) {
+        tracker.checkedAt = Date.now();
+        tracker.available = true;
+        tracker.provider = providerResult.provider;
+        tracker.reason = null;
+      }
       break;
     } catch (err) {
-      lastError = err;
-      // Do not retry malformed JSON; only retry timeout/upstream transport failures
+      logUpstreamEvent({
+        action: `extract_attempt_${attempt}`,
+        provider,
+        model,
+        upstreamStatus: err?.upstreamStatus ?? null,
+        errorType: err?.code || 'AI_ERROR',
+        enableLogging,
+      });
       if (err?.code === 'AI_MALFORMED_JSON' || attempt === maxAttempts) {
+        if (tracker) {
+          tracker.checkedAt = Date.now();
+          tracker.available = false;
+          tracker.provider = provider;
+          tracker.reason = err?.code || 'AI_ERROR';
+        }
         return {
           ok: false,
           status: err?.status || 502,
