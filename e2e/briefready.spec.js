@@ -124,7 +124,9 @@ test.describe('BriefReady E2E (Built App)', () => {
     await expect(page.getByRole('dialog')).toContainText('Save Brief to Private Link?');
     await page.getByRole('button', { name: 'Agree & Save Brief' }).click();
 
-    await expect(page.getByTestId('saved-brief-banner')).toContainText(fakeToken);
+    await expect(page.getByLabel('Private brief share link')).toHaveValue(
+      new RegExp(fakeToken)
+    );
     await page.getByTestId('delete-saved-brief-btn').click();
     await expect(page.getByTestId('saved-brief-banner')).toHaveCount(0);
   });
