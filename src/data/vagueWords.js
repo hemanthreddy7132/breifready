@@ -105,7 +105,7 @@ export const VAGUE_TERMS = [
   },
   {
     id: 'vague-etc',
-    pattern: /\b(?:etc\.?|and more|and stuff|things like that|something like)\b/gi,
+    pattern: /\b(?:etc\.(?!\w)|etc\b|and more\b|and stuff\b|things like that\b|something like\b)/gi,
     title: 'Open-ended scope marker',
     note: 'Open-ended phrasing leaves additional features unspecified and unpriced.',
     question: 'Please list every specific feature or integration expected in v1 so nothing is assumed.',

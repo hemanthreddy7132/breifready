@@ -60,7 +60,7 @@ export function buildBriefOutputs(validatedItems, decisions) {
       key: 'featureList',
       label: 'Confirmed Features',
       value:
-        confirmedFeatureItems.length > 0
+        decisionByKey.get('featureList')?.status === 'Confirmed' && confirmedFeatureItems.length > 0
           ? confirmedFeatureItems.map((f) => f.quote).join(', ')
           : 'To be confirmed',
       confirmed: confirmedFeatureItems.length > 0 && decisionByKey.get('featureList')?.status === 'Confirmed',

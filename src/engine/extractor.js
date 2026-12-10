@@ -9,7 +9,7 @@ import { validateItems } from './validator.js';
  */
 function splitIntoClauses(text) {
   const clauses = [];
-  const regex = /[^.!?\n;]+[.!?\n;]?/g;
+  const regex = /[^.!?\n;]+(?:\.(?!\s|$)[^.!?\n;]*)*[.!?\n;]?/g;
   let match;
   while ((match = regex.exec(text)) !== null) {
     const raw = match[0];
@@ -61,21 +61,20 @@ const DECISION_EXTRACTORS = {
   },
 
   platform: (text) => {
-    const clauses = splitIntoClauses(text);
-    const platformRegex =
-      /\b(?:iOS(?:\s+and\s+Android)?|Android(?:\s+and\s+iOS)?|cross-platform|React\s+Native|React(?:\.js)?|Next\.js|Vue(?:\.js)?|Shopify|WordPress|WooCommerce|Webflow|Flutter|responsive\s+web|web\s+app(?:lication)?|web\s+browser|browser-based|desktop\s+app|macOS|Windows)\b/i;
+    const specificPatterns = [
+      /\b(?:Flutter|React\s+Native)\s+for\s+(?:iOS\s+and\s+Android|Android\s+and\s+iOS)\b/i,
+      /\b(?:iOS\s+and\s+Android|Android\s+and\s+iOS)\b/i,
+      /\b(?:React\s+Native|Next\.js|Vue(?:\.js)?|React(?:\.js)?|Shopify|WordPress|WooCommerce|Webflow|Flutter)\b/i,
+      /\b(?:cross-platform(?:\s+[^(.;\n]+)?|responsive\s+web|web\s+browser|browser-based|desktop\s+app|macOS|Windows|iOS|Android)\b/i,
+      /\bweb\s+app(?:lication)?\b/i,
+    ];
 
-    for (const clause of clauses) {
-      const m = clause.text.match(platformRegex);
+    for (const pat of specificPatterns) {
+      const m = findFirstMatch(text, pat);
       if (m) {
-        // Prefer compact phrase capturing multi-platform specs like "iOS and Android" or "on React"
-        const contextual = clause.text.match(
-          /\b(?:on\s+)?(?:iOS\s+and\s+Android|Android\s+and\s+iOS|cross-platform(?:\s+[^(.;\n]+)?|React\s+Native|React|Next\.js|Vue|Shopify|WordPress|WooCommerce|Webflow|Flutter|web\s+app(?:lication)?|iOS|Android|desktop)\b/i
-        );
-        const quote = contextual ? contextual[0] : m[0];
         return {
-          quote,
-          title: `Platform: ${quote}`,
+          quote: m.quote.trim(),
+          title: `Platform: ${m.quote.trim()}`,
           note: 'Target platform or technology explicitly mentioned.',
         };
       }
@@ -611,7 +610,7 @@ export function analyzeRequest(rawInput) {
     const outcome = decisionOutcomeMap.get(d.key);
     if (outcome.status === 'Confirmed' && d.key !== 'featureList') {
       const matchingItem = validatedItems.find(
-        (it) => it.decisionKey === d.key && it.source === 'rules'
+        (it) => it.id === `confirmed-${d.key}` && it.source === 'rules'
       );
       if (!matchingItem || matchingItem.label !== 'Confirmed') {
         return {
