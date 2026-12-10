@@ -155,23 +155,51 @@ describe('BriefReady Backend API (Supertest)', () => {
     expect(res.body.ai).toEqual({ configured: false, available: false, provider: null });
   });
 
-  it('enforces restricted CORS origins', async () => {
+  it('allows localhost on any port in development/preview while rejecting unknown origins', async () => {
     const { app } = createApp({
-      config: makeTestConfig({ ALLOWED_ORIGINS: 'http://localhost:5173' }),
+      config: makeTestConfig({ NODE_ENV: 'development', ALLOWED_ORIGINS: 'http://localhost:5173' }),
       enableLogging: false,
     });
 
-    const okRes = await request(app)
+    const devLocalhost = await request(app)
       .get('/api/health')
-      .set('Origin', 'http://localhost:5173');
-    expect(okRes.status).toBe(200);
-    expect(okRes.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+      .set('Origin', 'http://localhost:4188');
+    expect(devLocalhost.status).toBe(200);
+    expect(devLocalhost.headers['access-control-allow-origin']).toBe('http://localhost:4188');
+
+    const devLoopback = await request(app)
+      .get('/api/health')
+      .set('Origin', 'http://127.0.0.1:9999');
+    expect(devLoopback.status).toBe(200);
+    expect(devLoopback.headers['access-control-allow-origin']).toBe('http://127.0.0.1:9999');
 
     const blockedRes = await request(app)
       .get('/api/health')
       .set('Origin', 'https://evil.example.com');
     expect(blockedRes.status).toBe(403);
     expect(blockedRes.body.code).toBe('CORS_FORBIDDEN');
+  });
+
+  it('enforces strict ALLOWED_ORIGINS in production (rejects unlisted localhost ports)', async () => {
+    const { app } = createApp({
+      config: makeTestConfig({
+        NODE_ENV: 'production',
+        ALLOWED_ORIGINS: 'https://briefready.example.com',
+      }),
+      enableLogging: false,
+    });
+
+    const prodAllowed = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://briefready.example.com');
+    expect(prodAllowed.status).toBe(200);
+    expect(prodAllowed.headers['access-control-allow-origin']).toBe('https://briefready.example.com');
+
+    const prodBlockedLocalhost = await request(app)
+      .get('/api/health')
+      .set('Origin', 'http://127.0.0.1:4188');
+    expect(prodBlockedLocalhost.status).toBe(403);
+    expect(prodBlockedLocalhost.body.code).toBe('CORS_FORBIDDEN');
   });
 
   it('rejects validation errors and oversized inputs with consistent { error, code }', async () => {

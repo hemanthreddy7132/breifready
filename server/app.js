@@ -28,6 +28,16 @@ function maskLogPath(pathStr) {
   return pathStr;
 }
 
+function isOriginAllowed(origin, config) {
+  if (config.allowedOrigins.includes(origin)) {
+    return true;
+  }
+  if (config.nodeEnv !== 'production') {
+    return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(origin);
+  }
+  return false;
+}
+
 export function createApp({
   config: configOverrides,
   pool = null,
@@ -65,13 +75,13 @@ export function createApp({
     });
   }
 
-  // Restricted CORS
+  // Restricted CORS (allows any localhost/127.0.0.1 port in dev/preview; strict ALLOWED_ORIGINS in production)
   const corsOptionsDelegate = (req, callback) => {
     const origin = req.header('Origin');
     if (!origin) {
       return callback(null, { origin: false });
     }
-    if (config.allowedOrigins.includes(origin)) {
+    if (isOriginAllowed(origin, config)) {
       return callback(null, {
         origin: true,
         methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
