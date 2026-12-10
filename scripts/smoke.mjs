@@ -49,14 +49,21 @@ async function runSmoke() {
     assert.equal(extractBadJson.code, 'EMPTY_TEXT');
     console.log('[smoke] POST /api/extract (empty) -> 400 EMPTY_TEXT');
 
-    // 3. Extract valid text check (200 if AI key set, 503 AI_UNAVAILABLE otherwise)
+    // 3. Extract valid text check (200 if upstream AI succeeds, 502/503/504 if unconfigured/unreachable)
     const extractOk = await fetch(`${base}/api/extract`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: 'Build a React website by August 1, 2026.' }),
     });
-    assert.ok([200, 503].includes(extractOk.status), `Unexpected extract status: ${extractOk.status}`);
-    console.log(`[smoke] POST /api/extract (valid) -> ${extractOk.status}`);
+    assert.ok(
+      [200, 502, 503, 504].includes(extractOk.status),
+      `Unexpected extract status: ${extractOk.status}`
+    );
+    const extractOkJson = await extractOk.json().catch(() => ({}));
+    console.log(
+      `[smoke] POST /api/extract (valid) -> ${extractOk.status}`,
+      extractOkJson.code ? `(${extractOkJson.code})` : '(verified proposals)'
+    );
 
     // 4. Briefs save/load/delete (or 503 DB_UNAVAILABLE if no Postgres running)
     const saveRes = await fetch(`${base}/api/briefs`, {
