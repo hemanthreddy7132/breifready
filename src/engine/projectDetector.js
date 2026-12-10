@@ -30,13 +30,21 @@ export function detectProjectType(rawText) {
       }
     }
 
-    // Weight payment-kyc higher when both payment and kyc/admin signals appear
+    // Weight payment-kyc only when true fintech/KYC/wallet/payout signals appear.
+    // A bare "payment" or "payments" mention alone (common in stores) must NOT trigger payment-kyc.
     let score = matched.length;
     if (pt.id === 'payment-kyc') {
-      const hasKyc = lower.includes('kyc') || lower.includes('identity verification') || lower.includes('aml');
-      const hasPayment = lower.includes('payment') || lower.includes('wallet') || lower.includes('payout');
-      if (hasKyc && hasPayment) {
-        score += 5;
+      const strongSignals = matched.filter(
+        (kw) => kw !== 'payment' && kw !== 'payments'
+      );
+      if (strongSignals.length === 0) {
+        score = 0;
+      } else {
+        const hasKyc = lower.includes('kyc') || lower.includes('identity verification') || lower.includes('aml');
+        const hasPayment = lower.includes('payment') || lower.includes('wallet') || lower.includes('payout');
+        if (hasKyc && hasPayment) {
+          score += 5;
+        }
       }
     }
 

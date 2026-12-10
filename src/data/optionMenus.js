@@ -45,7 +45,7 @@ export const PROJECT_TYPES = [
     id: 'online-store',
     label: 'Online store',
     description: 'E-commerce storefront with catalog browsing, cart, checkout, and order management.',
-    keywords: ['store', 'shop', 'ecommerce', 'e-commerce', 'cart', 'checkout', 'products', 'catalog', 'shopify', 'woocommerce', 'merch'],
+    keywords: ['store', 'shop', 'shopping', 'sell', 'ecommerce', 'e-commerce', 'cart', 'checkout', 'products', 'catalog', 'shopify', 'woocommerce', 'merch'],
     groups: [
       {
         title: 'Storefront Pages',

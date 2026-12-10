@@ -50,7 +50,7 @@ const DECISION_EXTRACTORS = {
   deliverable: (text) => {
     const match = findFirstMatch(
       text,
-      /\b(?:e-?commerce\s+(?:store|site|website)|online\s+store|payment\s+app(?:lication)?|mobile\s+app(?:lication)?|web\s+app(?:lication)?|analytics\s+dashboard|admin\s+dashboard|admin\s+panel|landing\s+page|marketing\s+(?:site|website)|portfolio\s+(?:site|website)|company\s+(?:site|website)|website|web\s+portal|dashboard|iOS\s+app|Android\s+app|Shopify\s+store|REST\s+API)\b/i
+      /\b(?:e-?commerce\s+(?:store|site|website)|online\s+store|payment\s+app(?:lication)?|mobile\s+app(?:lication)?|web\s+app(?:lication)?|analytics\s+dashboard|admin\s+dashboard|admin\s+panel|landing\s+page|marketing\s+(?:site|website)|portfolio\s+(?:site|website)|company\s+(?:site|website)|WordPress\s+site|Shopify\s+(?:store|site)|Webflow\s+site|SaaS\s+portal|website\s+redesign|website|web\s+portal|dashboard|iOS\s+app|Android\s+app|REST\s+API|redesign)\b/i
     );
     if (!match) return null;
     return {
@@ -83,15 +83,19 @@ const DECISION_EXTRACTORS = {
   },
 
   pageCount: (text) => {
-    // Pattern 1: Explicit count with optional named list, e.g. "5 screens: Login, Overview..." or "4 pages"
-    const countWithList = findFirstMatch(
-      text,
-      /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|single)\s+(?:pages?|screens?|views?)(?:\s*:\s*[^.\n;]+)?/i
-    );
-    if (countWithList) {
+    // Pattern 1: Explicit count with optional named list, ignoring tentative modifiers (maybe, around, roughly, approx)
+    const countRe =
+      /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|single)\s+(?:pages?|screens?|views?)(?:\s*:\s*[^.\n;]+)?/gi;
+    const tentativePrefixRe = /\b(?:maybe|around|roughly|approx(?:imately)?|about)\s*$/i;
+    let m;
+    while ((m = countRe.exec(text)) !== null) {
+      const before = text.slice(Math.max(0, m.index - 24), m.index);
+      if (tentativePrefixRe.test(before)) {
+        continue;
+      }
       return {
-        quote: countWithList.quote,
-        title: `Pages / screens: ${countWithList.quote}`,
+        quote: m[0],
+        title: `Pages / screens: ${m[0]}`,
         note: 'Explicit page or screen count specified.',
       };
     }
@@ -185,9 +189,9 @@ const DECISION_EXTRACTORS = {
 
   budget: (text) => {
     const patterns = [
-      /(?:budget\s+(?:is|of|:)\s*)?(?:[$€£]|USD\s*|EUR\s*|GBP\s*|INR\s*)\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?(?:\s*(?:-|to|–)\s*(?:[$€£]|USD\s*|EUR\s*|GBP\s*|INR\s*)?\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?)?(?:\s*\/\s*(?:hr|hour|month))?/i,
-      /\b\d[\d,]*(?:\.\d{1,2})?\s*(?:USD|EUR|GBP|INR|dollars)\b/i,
-      /\bbudget\s+(?:is|of|:)\s*\$?\d[\d,]*(?:\s*[kK])?/i,
+      /(?:budget\s+(?:is|of|:)\s*)?(?:[$€£₹]|(?:USD|EUR|GBP|INR)\s*)\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?(?:\s*(?:-|to|–)\s*(?:[$€£₹]|(?:USD|EUR|GBP|INR)\s*)?\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?)?(?:\s*\/\s*(?:hr|hour|month))?/i,
+      /\b\d[\d,]*(?:\.\d{1,2})?\s*[kK]?\s*(?:USD|EUR|GBP|INR|dollars)\b/i,
+      /\bbudget\s+(?:is|of|:)\s*[$€£₹]?\d[\d,]*(?:\s*[kK])?/i,
     ];
 
     for (const pat of patterns) {
@@ -208,7 +212,7 @@ const DECISION_EXTRACTORS = {
     const contentPat =
       /\b(?:copy|text(?:\s+copy)?|images?|photos?|photography|icons?|logo|brand\s+assets?|content)\b/i;
     const ownerPat =
-      /\b(?:we\s+will\s+(?:supply|provide|send|deliver)|we'll\s+(?:supply|provide|send)|client\s+(?:will\s+)?(?:supply|supplies|provide|provides)|you\s+(?:will\s+)?(?:write|create|supply|provide)|we\s+already\s+have|need\s+you\s+to\s+(?:write|create|provide)|supplied\s+by\s+client|we\s+provide)\b/i;
+      /\b(?:(?:we|I)\s+(?:will|'ll)\s+(?:supply|provide|send|deliver|share|upload)|client\s+(?:will\s+)?(?:supply|supplies|provide|provides)|you\s+(?:guys\s+)?(?:will\s+)?(?:write|create|supply|provide|draft)|we\s+already\s+have|need\s+you\s+to\s+(?:write|create|provide)|supplied\s+by\s+client|we\s+provide)\b/i;
 
     for (const clause of clauses) {
       if (contentPat.test(clause.text) && ownerPat.test(clause.text)) {
@@ -253,14 +257,13 @@ const DECISION_EXTRACTORS = {
   hostingDomain: (text) => {
     const clauses = splitIntoClauses(text);
     const hostingPat =
-      /\b(?:Vercel|Netlify|AWS|Cloudflare|DigitalOcean|Heroku|GoDaddy|Namecheap|hosting|domain(?:\s+name)?)\b/i;
+      /\b(?:Vercel|Netlify|AWS|Cloudflare(?:\s+Pages)?|DigitalOcean|Heroku|GoDaddy|Namecheap|hosting|domain(?:\s+name)?)\b/i;
     for (const clause of clauses) {
       if (hostingPat.test(clause.text)) {
-        // Ensure it's not merely "domain" in an unrelated word, check concrete context
         const m = clause.text.match(
-          /\b(?:hosting\s+on\s+[^.\n;]+|we\s+own\s+(?:our\s+)?(?:AWS|Vercel|Netlify|domain)[^.\n;]*|(?:domain|hosting)\s+(?:is|on|with|at)\s+[^.\n;]+|(?:deploy|host)\s+(?:on|to)\s+(?:our\s+)?(?:Vercel|Netlify|AWS|Cloudflare|DigitalOcean|Heroku)[^.\n;]*)/i
+          /\b(?:host(?:ing)?\s+on\s+(?:[^\n;.]|\.(?!\s|$))+|we\s+own\s+(?:our\s+)?(?:AWS|Vercel|Netlify|domain)(?:[^\n;.]|\.(?!\s|$))*|(?:domain|hosting)\s+(?:is|on|with|at)\s+(?:[^\n;.]|\.(?!\s|$))+|(?:deploy|host)\s+(?:on|to)\s+(?:our\s+)?(?:Vercel|Netlify|AWS|Cloudflare(?:\s+Pages)?|DigitalOcean|Heroku)(?:[^\n;.]|\.(?!\s|$))*)/i
         );
-        const quote = (m ? m[0] : clause.text).trim();
+        const quote = (m ? m[0] : clause.text).trim().replace(/[.]+$/, '');
         return {
           quote,
           title: 'Hosting & domain specified',
@@ -276,7 +279,7 @@ const DECISION_EXTRACTORS = {
       /\busers\s+and\s+roles\s*:\s*[^.\n;]+/i,
       /\busers\s+include\s+[^.\n;]+/i,
       /\broles\s*:\s*[^.\n;]+/i,
-      /\b(?:public\s+visitors\s+only|no\s+(?:user\s+)?accounts?\s+(?:needed|required)|no\s+login\s+required)\b/i,
+      /\b(?:public\s+(?:visitors|users)\s+only|no\s+(?:user\s+)?accounts?\s+(?:needed|required)|no\s+login\s+required)\b/i,
       /\b(?:customers\s+and\s+(?:compliance\s+)?admins?|Admin,\s*Analyst,\s*and\s+Viewer|admin\s+and\s+(?:end\s+)?users?)\b/i,
     ];
     for (const pat of patterns) {
@@ -296,6 +299,7 @@ const DECISION_EXTRACTORS = {
     const patterns = [
       /\bdefinition\s+of\s+done\s*:\s*[^.\n;]+/i,
       /\bacceptance\s+criteria\s*:\s*[^.\n;]+/i,
+      /\b(?:done|complete(?:d)?)\s+when\s+[^.\n;]+/i,
       /\bdeployed\s+to\s+production\s+with\s+[^.\n;]+/i,
       /\bhandover\s+documentation\b/i,
       /\btested\s+in\s+sandbox\b/i,

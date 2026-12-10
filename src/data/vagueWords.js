@@ -95,6 +95,15 @@ export const VAGUE_TERMS = [
     relatedDecision: 'designStyle',
   },
   {
+    id: 'vague-tentative-count',
+    pattern: /\b(?:maybe|around|roughly|approx(?:imately)?|about)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:pages?|screens?|views?)\b/gi,
+    title: 'Tentative page/screen count',
+    note: 'Approximate or tentative count ("maybe", "around", "roughly", "approx") is not a firm scope commitment.',
+    question: 'Can you confirm the exact number and names of pages or screens required for launch?',
+    priority: 'blocking',
+    relatedDecision: 'pageCount',
+  },
+  {
     id: 'vague-few-pages',
     pattern: /\b(?:a few|several|some)\s+(?:pages|screens|sections|features)\b/gi,
     title: 'Unquantified scope phrase',

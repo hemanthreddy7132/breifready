@@ -111,4 +111,56 @@ describe('BriefReady Extractor & Brief Builder (14 Sample Fixtures)', () => {
     const reconstructed = segments.map((s) => s.text).join('');
     expect(reconstructed).toBe(result.rawText);
   });
+
+  it('Step 3 regressions: tentative counts, domain dots, currency variants, deliverables, responsibilities, roles, DoD, and store detection', () => {
+    // 1. Tentative counts must be Unclear and NOT Confirmed
+    for (const phrase of ['maybe 5 screen', 'around 4 pages', 'roughly 3 screens', 'approx 6 views']) {
+      const res = analyzeRequest(`Need a website with ${phrase}.`);
+      const decMap = new Map(res.decisions.map((d) => [d.key, d]));
+      expect(decMap.get('pageCount').status).toBe('Missing');
+      expect(res.items.some((i) => i.label === 'Unclear' && i.quote === phrase)).toBe(true);
+    }
+
+    // 2. Keep dots in domain names
+    const domRes = analyzeRequest('Hosting on Vercel with domain app.test.io. Deadline August 1, 2026.');
+    const domDec = domRes.decisions.find((d) => d.key === 'hostingDomain');
+    expect(domDec.status).toBe('Confirmed');
+    expect(domDec.quote).toContain('app.test.io');
+
+    // 3. Budget variants: 3k USD, $3k, ₹50k
+    for (const budgetText of ['Target budget around 3k USD.', 'Budget is $3k.', 'Budget: ₹50k.']) {
+      const bRes = analyzeRequest(budgetText);
+      const bDec = bRes.decisions.find((d) => d.key === 'budget');
+      expect(bDec.status).toBe('Confirmed');
+      expect(bDec.quote).toBeTruthy();
+    }
+
+    // 4. Deliverables: WordPress site, SaaS portal, redesign
+    for (const delivText of ['Build a WordPress site.', 'Build a SaaS portal.', 'We need a redesign.']) {
+      const dRes = analyzeRequest(delivText);
+      const dDec = dRes.decisions.find((d) => d.key === 'deliverable');
+      expect(dDec.status).toBe('Confirmed');
+    }
+
+    // 5. Content supply: "I will send photos", "you write the text"
+    for (const cText of ['I will send photos and logo.', 'Need you write the text for the site.']) {
+      const cRes = analyzeRequest(cText);
+      const cDec = cRes.decisions.find((d) => d.key === 'contentSupply');
+      expect(cDec.status).toBe('Confirmed');
+    }
+
+    // 6. Users & roles: "Public users only"
+    const roleRes = analyzeRequest('Website for Public users only.');
+    expect(roleRes.decisions.find((d) => d.key === 'usersRoles').status).toBe('Confirmed');
+
+    // 7. Definition of done: "Done when live with SSL"
+    const dodRes = analyzeRequest('Landing page. Done when live with SSL.');
+    expect(dodRes.decisions.find((d) => d.key === 'definitionOfDone').status).toBe('Confirmed');
+
+    // 8. "payment" alone must NOT override store keywords into payment-kyc
+    const storeDetect = detectProjectType(
+      'pls make fastly web site for shoping sell shoes need payment and login page maybe 5 screen'
+    );
+    expect(storeDetect.projectType.id).toBe('online-store');
+  });
 });
