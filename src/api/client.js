@@ -1,0 +1,188 @@
+/**
+ * Centralized frontend API client.
+ * Uses VITE_API_BASE_URL when configured; defaults to same-origin `/api` (via Vite dev proxy or reverse proxy).
+ * Handles loading, timeout, offline, 4xx, and 5xx states cleanly without throwing uncaught exceptions.
+ */
+
+export function getApiBaseUrl() {
+  const raw =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_API_BASE_URL || ''
+      : '';
+  return String(raw).replace(/\/$/, '');
+}
+
+async function apiRequest(path, { method = 'GET', body, timeoutMs = 8000, fetchImpl = fetch } = {}) {
+  const url = `${getApiBaseUrl()}${path}`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const response = await fetchImpl(url, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller?.signal,
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      const serverMsg = data?.error;
+      const code = data?.code || `HTTP_${response.status}`;
+      const fallbackMsg =
+        response.status >= 500
+          ? 'Server error occurred. Local browser mode remains active.'
+          : `Request failed (HTTP ${response.status}).`;
+
+      return {
+        ok: false,
+        status: response.status,
+        code,
+        error: serverMsg || fallbackMsg,
+        data,
+      };
+    }
+
+    return {
+      ok: true,
+      status: response.status,
+      code: null,
+      error: null,
+      data,
+    };
+  } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
+    return {
+      ok: false,
+      status: 0,
+      code: isTimeout ? 'TIMEOUT' : 'OFFLINE',
+      error: isTimeout
+        ? 'Backend request timed out. Local browser mode remains active.'
+        : 'Backend unreachable (running in offline local mode).',
+      data: null,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function fetchHealth(options) {
+  const res = await apiRequest('/api/health', { timeoutMs: 4000, ...options });
+  if (!res.ok || !res.data) {
+    return {
+      online: false,
+      version: null,
+      database: { available: false, reason: res.error },
+      ai: { available: false, provider: null },
+      error: res.error,
+    };
+  }
+  return {
+    online: true,
+    version: res.data.version || '1.0.0',
+    database: res.data.database || { available: false },
+    ai: res.data.ai || { available: false, provider: null },
+    error: null,
+  };
+}
+
+export async function extractWithAi(text, options) {
+  const res = await apiRequest('/api/extract', {
+    method: 'POST',
+    body: { text },
+    timeoutMs: 12000,
+    ...options,
+  });
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      proposals: [],
+      rejectedCount: 0,
+      provider: null,
+      error: res.error,
+      code: res.code,
+    };
+  }
+
+  return {
+    ok: true,
+    proposals: Array.isArray(res.data?.proposals) ? res.data.proposals : [],
+    rejectedCount: Number(res.data?.rejectedCount || 0),
+    provider: res.data?.provider || 'server',
+    error: null,
+    code: null,
+  };
+}
+
+export async function saveBrief(payload, options) {
+  const res = await apiRequest('/api/briefs', {
+    method: 'POST',
+    body: payload,
+    timeoutMs: 8000,
+    ...options,
+  });
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error,
+      code: res.code,
+      data: null,
+    };
+  }
+
+  return {
+    ok: true,
+    error: null,
+    code: null,
+    data: res.data,
+  };
+}
+
+export async function loadBrief(token, options) {
+  const res = await apiRequest(`/api/briefs/${encodeURIComponent(token)}`, {
+    method: 'GET',
+    timeoutMs: 8000,
+    ...options,
+  });
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error,
+      code: res.code,
+      data: null,
+    };
+  }
+
+  return {
+    ok: true,
+    error: null,
+    code: null,
+    data: res.data,
+  };
+}
+
+export async function deleteBrief(token, options) {
+  const res = await apiRequest(`/api/briefs/${encodeURIComponent(token)}`, {
+    method: 'DELETE',
+    timeoutMs: 8000,
+    ...options,
+  });
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error,
+      code: res.code,
+    };
+  }
+
+  return {
+    ok: true,
+    error: null,
+    code: null,
+  };
+}

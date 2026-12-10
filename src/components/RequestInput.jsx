@@ -7,11 +7,13 @@ export function RequestInput({
   onChange,
   onClear,
   onSelectSample,
+  aiAvailable,
   aiEnabled,
   aiLoading,
   aiError,
   aiStats,
   onRunAi,
+  backendOnline,
 }) {
   const charCount = value.length;
   const isOverLimit = charCount > MAX_RECOMMENDED_CHARS;
@@ -30,12 +32,12 @@ export function RequestInput({
             1. Paste Client Request
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Paste one email or chat message. Nothing is saved or sent unless you enable AI Assist.
+            Paste one email or chat message. Core extraction runs locally in your browser.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {aiEnabled && value.trim() && (
+          {aiAvailable && aiEnabled && value.trim() && (
             <button
               type="button"
               onClick={onRunAi}
@@ -96,6 +98,14 @@ export function RequestInput({
           {charCount.toLocaleString()} characters
           {isOverLimit && ` (above recommended ${MAX_RECOMMENDED_CHARS.toLocaleString()} chars — still processed locally)`}
         </span>
+
+        {!aiAvailable && (
+          <span className="text-slate-500 dark:text-slate-400" data-testid="ai-unavailable-note">
+            {backendOnline
+              ? 'AI Assist disabled (no server API key configured).'
+              : 'AI Assist disabled (backend offline — local rule extraction active).'}
+          </span>
+        )}
 
         {aiStats && (
           <span className="text-indigo-700 dark:text-indigo-300">

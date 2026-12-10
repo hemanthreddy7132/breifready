@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header.jsx';
 import { RequestInput } from './components/RequestInput.jsx';
 import { HighlightedSource } from './components/HighlightedSource.jsx';
@@ -6,6 +6,7 @@ import { ExtractionReview } from './components/ExtractionReview.jsx';
 import { GuidedOptions } from './components/GuidedOptions.jsx';
 import { BriefOutputs } from './components/BriefOutputs.jsx';
 import { AiConsentModal } from './components/AiConsentModal.jsx';
+import { SaveBriefModal } from './components/SaveBriefModal.jsx';
 import { Toast } from './components/Toast.jsx';
 import { analyzeRequest } from './engine/extractor.js';
 import { detectProjectType } from './engine/projectDetector.js';
@@ -15,7 +16,14 @@ import {
   formatChecklistAsText,
   formatQuestionsAsText,
 } from './engine/briefBuilder.js';
-import { mergeAiProposals, requestAiExtraction } from './engine/aiExtractor.js';
+import { mergeAiProposals } from './engine/aiExtractor.js';
+import {
+  deleteBrief,
+  extractWithAi,
+  fetchHealth,
+  loadBrief,
+  saveBrief,
+} from './api/client.js';
 
 export default function App() {
   const [rawText, setRawText] = useState('');
@@ -30,6 +38,15 @@ export default function App() {
   const [selectedTypeId, setSelectedTypeId] = useState(null);
   const [chosenOptionIds, setChosenOptionIds] = useState(() => new Set());
 
+  // Backend health status (additive — core runs locally even when offline)
+  const [healthChecking, setHealthChecking] = useState(true);
+  const [backendHealth, setBackendHealth] = useState({
+    online: false,
+    version: null,
+    database: { available: false },
+    ai: { available: false, provider: null },
+  });
+
   // Optional AI layer (OFF by default)
   const [aiEnabled, setAiEnabled] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
@@ -37,7 +54,17 @@ export default function App() {
   const [aiError, setAiError] = useState(null);
   const [aiProposals, setAiProposals] = useState([]);
 
+  // Optional Save / Load brief state
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [savingBrief, setSavingBrief] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [savedBriefInfo, setSavedBriefInfo] = useState(null);
+  const [deletingBrief, setDeletingBrief] = useState(false);
+  const [loadingBriefError, setLoadingBriefError] = useState(null);
+  const [loadingSavedBrief, setLoadingSavedBrief] = useState(false);
+
   const [toastMessage, setToastMessage] = useState('');
+  const skipNextDerivedSyncRef = useRef(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -53,8 +80,51 @@ export default function App() {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? '' : prev));
-    }, 2400);
+    }, 2600);
   };
+
+  // Poll /api/health on mount (+ load ?brief=<token> if present)
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      const health = await fetchHealth();
+      if (!active) return;
+      setBackendHealth(health);
+      setHealthChecking(false);
+
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('brief');
+      if (token) {
+        setLoadingSavedBrief(true);
+        const res = await loadBrief(token);
+        if (!active) return;
+        setLoadingSavedBrief(false);
+        if (!res.ok) {
+          setLoadingBriefError(res.error);
+          return;
+        }
+        const loaded = res.data;
+        skipNextDerivedSyncRef.current = true;
+        if (loaded.originalRequest) {
+          setRawText(loaded.originalRequest);
+        }
+        setBriefFields(loaded.brief);
+        setChecklist(loaded.checklist || []);
+        setQuestions(loaded.questions || []);
+        setHasManualEdits(true);
+        setSavedBriefInfo({
+          token: loaded.token,
+          expiresAt: loaded.expiresAt,
+          shareUrl: `${window.location.origin}/?brief=${loaded.token}`,
+          justCreated: false,
+        });
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Deterministic rule analysis
   const ruleAnalysis = useMemo(() => analyzeRequest(rawText), [rawText]);
@@ -81,6 +151,10 @@ export default function App() {
   const [hasManualEdits, setHasManualEdits] = useState(false);
 
   useEffect(() => {
+    if (skipNextDerivedSyncRef.current) {
+      skipNextDerivedSyncRef.current = false;
+      return;
+    }
     setBriefFields(derivedOutputs.briefFields);
     setChecklist(derivedOutputs.checklist);
     setQuestions(derivedOutputs.questions);
@@ -93,6 +167,8 @@ export default function App() {
     setAiProposals([]);
     setAiError(null);
     setSelectedTypeId(null);
+    setSavedBriefInfo(null);
+    setLoadingBriefError(null);
   };
 
   const handleClear = () => {
@@ -133,13 +209,16 @@ export default function App() {
     }
   };
 
+  const aiAvailable = Boolean(backendHealth.online && backendHealth.ai?.available);
+  const dbAvailable = Boolean(backendHealth.online && backendHealth.database?.available);
+
   // AI opt-in & execution
   const handleRequestToggleAi = () => {
     if (aiEnabled) {
       setAiEnabled(false);
       setAiProposals([]);
       setAiError(null);
-    } else {
+    } else if (aiAvailable) {
       setConsentOpen(true);
     }
   };
@@ -151,10 +230,10 @@ export default function App() {
   };
 
   const handleRunAi = async () => {
-    if (!aiEnabled || !rawText.trim()) return;
+    if (!aiAvailable || !aiEnabled || !rawText.trim()) return;
     setAiLoading(true);
     setAiError(null);
-    const res = await requestAiExtraction(rawText);
+    const res = await extractWithAi(rawText);
     setAiLoading(false);
     if (!res.ok) {
       setAiError(res.error);
@@ -162,7 +241,54 @@ export default function App() {
       return;
     }
     setAiProposals(res.proposals);
-    showToast(`AI check complete (${res.proposals.length} proposal(s) checked by validator)`);
+    showToast(
+      `AI check complete (${res.proposals.length} verified, ${res.rejectedCount} rejected)`
+    );
+  };
+
+  // Save & Delete handlers
+  const handleConfirmSaveBrief = async (includeOriginalRequest) => {
+    setSavingBrief(true);
+    setSaveError(null);
+    const res = await saveBrief({
+      brief: briefFields,
+      checklist,
+      questions,
+      includeOriginalRequest: Boolean(includeOriginalRequest && rawText.trim()),
+      originalRequest: includeOriginalRequest && rawText.trim() ? rawText : undefined,
+    });
+    setSavingBrief(false);
+
+    if (!res.ok) {
+      setSaveError(res.error);
+      return;
+    }
+
+    const token = res.data.token;
+    const shareUrl = `${window.location.origin}/?brief=${token}`;
+    setSavedBriefInfo({
+      token,
+      expiresAt: res.data.expiresAt,
+      shareUrl,
+      justCreated: true,
+    });
+    setSaveModalOpen(false);
+    showToast('Brief saved — copy your private link');
+  };
+
+  const handleDeleteSavedBrief = async (token) => {
+    setDeletingBrief(true);
+    const res = await deleteBrief(token);
+    setDeletingBrief(false);
+    if (!res.ok) {
+      showToast(res.error);
+      return;
+    }
+    setSavedBriefInfo(null);
+    if (window.location.search.includes('brief=')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    showToast('Saved brief deleted from server');
   };
 
   // Editable field handlers
@@ -241,9 +367,29 @@ export default function App() {
         validatorStats={analysis.validatorStats}
         aiEnabled={aiEnabled}
         onRequestToggleAi={handleRequestToggleAi}
+        backendHealth={backendHealth}
+        healthChecking={healthChecking}
       />
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
+        {loadingSavedBrief && (
+          <div
+            role="status"
+            className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
+          >
+            Loading saved brief...
+          </div>
+        )}
+
+        {loadingBriefError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
+          >
+            Could not load saved brief: {loadingBriefError}. You can still paste a request below in local mode.
+          </div>
+        )}
+
         {/* Top Row: Paste Input + Original Highlighted Wording Side-by-Side */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <RequestInput
@@ -251,11 +397,13 @@ export default function App() {
             onChange={handleTextChange}
             onClear={handleClear}
             onSelectSample={handleSelectSample}
+            aiAvailable={aiAvailable}
             aiEnabled={aiEnabled}
             aiLoading={aiLoading}
             aiError={aiError}
             aiStats={analysis.aiStats}
             onRunAi={handleRunAi}
+            backendOnline={backendHealth.online}
           />
 
           <HighlightedSource
@@ -318,6 +466,16 @@ export default function App() {
               onCopyQuestions={() =>
                 handleCopyText(formatQuestionsAsText(questions), 'Client questions')
               }
+              dbAvailable={dbAvailable}
+              backendOnline={backendHealth.online}
+              onOpenSaveModal={() => {
+                setSaveError(null);
+                setSaveModalOpen(true);
+              }}
+              savedBriefInfo={savedBriefInfo}
+              onCopyPrivateLink={(url) => handleCopyText(url, 'Private link')}
+              onDeleteSavedBrief={handleDeleteSavedBrief}
+              deletingBrief={deletingBrief}
             />
           </div>
         </div>
@@ -327,6 +485,15 @@ export default function App() {
         open={consentOpen}
         onConfirm={handleConfirmAiConsent}
         onCancel={() => setConsentOpen(false)}
+      />
+
+      <SaveBriefModal
+        open={saveModalOpen}
+        hasOriginalRequest={Boolean(rawText.trim())}
+        saving={savingBrief}
+        error={saveError}
+        onConfirm={handleConfirmSaveBrief}
+        onCancel={() => setSaveModalOpen(false)}
       />
 
       <Toast message={toastMessage} />

@@ -6,10 +6,30 @@ export function Header({
   validatorStats,
   aiEnabled,
   onRequestToggleAi,
+  backendHealth,
+  healthChecking,
 }) {
   const allVerified =
     validatorStats.failedQuotes === 0 && validatorStats.totalAttemptedQuotes > 0;
   const hasFailures = validatorStats.failedQuotes > 0;
+
+  const aiAvailable = Boolean(backendHealth?.online && backendHealth?.ai?.available);
+  const dbAvailable = Boolean(backendHealth?.online && backendHealth?.database?.available);
+
+  let backendLabel = 'Backend: Offline (Local mode)';
+  if (healthChecking) {
+    backendLabel = 'Backend: Checking...';
+  } else if (backendHealth?.online) {
+    const parts = [];
+    if (dbAvailable) parts.push('DB');
+    if (aiAvailable) parts.push('AI');
+    backendLabel =
+      parts.length > 0 ? `Backend: Online (${parts.join(' + ')})` : 'Backend: Online (Core only)';
+  }
+
+  const aiUnavailableReason = !backendHealth?.online
+    ? 'AI Assist unavailable (backend offline)'
+    : 'AI Assist unavailable (no server API key configured)';
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
@@ -24,12 +44,36 @@ export function Header({
             </svg>
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                 BriefReady
               </h1>
-              <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 sm:inline-block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                Local-first • Nothing stored
+              <span
+                data-testid="backend-status-pill"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                  healthChecking
+                    ? 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    : backendHealth?.online
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
+                      : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                }`}
+                title={
+                  backendHealth?.online
+                    ? `API v${backendHealth.version} online`
+                    : 'Running 100% locally in your browser'
+                }
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    healthChecking
+                      ? 'bg-slate-400'
+                      : backendHealth?.online
+                        ? 'bg-emerald-500'
+                        : 'bg-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                {backendLabel}
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -41,6 +85,7 @@ export function Header({
         <div className="flex flex-wrap items-center gap-2">
           {/* Quote Grounding Validator Badge */}
           <div
+            data-testid="validator-badge"
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
               hasFailures
                 ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
@@ -64,22 +109,31 @@ export function Header({
             <span>{validatorStats.label}</span>
           </div>
 
-          {/* Optional AI Toggle */}
+          {/* Optional AI Toggle (disabled with explanation unless /api/health reports AI available) */}
           <button
             type="button"
+            data-testid="ai-assist-toggle"
             onClick={onRequestToggleAi}
+            disabled={!aiAvailable && !aiEnabled}
             aria-pressed={aiEnabled}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+            title={aiAvailable ? 'Toggle optional server-side AI extraction' : aiUnavailableReason}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-55 ${
               aiEnabled
                 ? 'border-indigo-500 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-200'
                 : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
             }`}
           >
             <span
-              className={`h-2 w-2 rounded-full ${aiEnabled ? 'bg-indigo-500' : 'bg-slate-400'}`}
+              className={`h-2 w-2 rounded-full ${
+                aiEnabled ? 'bg-indigo-500' : aiAvailable ? 'bg-emerald-500' : 'bg-slate-400'
+              }`}
               aria-hidden="true"
             />
-            <span>AI Assist: {aiEnabled ? 'ON' : 'OFF'}</span>
+            <span>
+              {aiAvailable
+                ? `AI Assist: ${aiEnabled ? 'ON' : 'OFF'}`
+                : 'AI Assist (Unavailable)'}
+            </span>
           </button>
 
           {/* Light / Dark Mode Toggle */}

@@ -24,6 +24,13 @@ export function BriefOutputs({
   onCopyBrief,
   onCopyChecklist,
   onCopyQuestions,
+  dbAvailable,
+  backendOnline,
+  onOpenSaveModal,
+  savedBriefInfo,
+  onCopyPrivateLink,
+  onDeleteSavedBrief,
+  deletingBrief,
 }) {
   const [newChecklistText, setNewChecklistText] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
@@ -41,6 +48,10 @@ export function BriefOutputs({
     onAddQuestion(newQuestionText.trim());
     setNewQuestionText('');
   };
+
+  const saveUnavailableReason = !backendOnline
+    ? 'Save brief unavailable (backend offline)'
+    : 'Save brief unavailable (PostgreSQL database offline)';
 
   return (
     <div className="space-y-4">
@@ -61,7 +72,7 @@ export function BriefOutputs({
               Built from confirmed details only. Every unresolved field reads “To be confirmed”. All fields are editable.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {hasManualEdits && (
               <button
                 type="button"
@@ -73,6 +84,16 @@ export function BriefOutputs({
             )}
             <button
               type="button"
+              data-testid="save-brief-btn"
+              onClick={onOpenSaveModal}
+              disabled={!dbAvailable}
+              title={dbAvailable ? 'Save brief to an expiring private link' : saveUnavailableReason}
+              className="rounded-lg border border-emerald-600 bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400"
+            >
+              Save brief
+            </button>
+            <button
+              type="button"
               onClick={onCopyBrief}
               className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
             >
@@ -80,6 +101,58 @@ export function BriefOutputs({
             </button>
           </div>
         </div>
+
+        {!dbAvailable && (
+          <p
+            data-testid="save-unavailable-note"
+            className="mt-2 text-xs text-slate-500 dark:text-slate-400"
+          >
+            {saveUnavailableReason} — editing and copying still work 100% locally.
+          </p>
+        )}
+
+        {savedBriefInfo && (
+          <div
+            data-testid="saved-brief-banner"
+            className="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs dark:border-emerald-800 dark:bg-emerald-950/40"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-emerald-900 dark:text-emerald-200">
+                {savedBriefInfo.justCreated
+                  ? 'Private link created (shown once — copy it now)'
+                  : 'Viewing saved brief'}
+              </strong>
+              <span className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                Expires {new Date(savedBriefInfo.expiresAt).toLocaleDateString()}
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={savedBriefInfo.shareUrl}
+                aria-label="Private brief share link"
+                className="flex-1 rounded border border-emerald-300 bg-white px-2.5 py-1 font-mono text-[11px] text-slate-800 dark:border-emerald-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              <button
+                type="button"
+                onClick={() => onCopyPrivateLink(savedBriefInfo.shareUrl)}
+                className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                Copy Link
+              </button>
+              <button
+                type="button"
+                data-testid="delete-saved-brief-btn"
+                onClick={() => onDeleteSavedBrief(savedBriefInfo.token)}
+                disabled={deletingBrief}
+                className="rounded border border-rose-400 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-700 dark:bg-slate-900 dark:text-rose-300"
+              >
+                {deletingBrief ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="mt-3 grid grid-cols-1 gap-2.5">
           {briefFields.map((field) => {
