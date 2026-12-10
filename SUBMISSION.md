@@ -1,5 +1,8 @@
 # BriefReady — Hackathon Submission
 
+- **Live Deployed App**: https://breifready-28cj.onrender.com
+- **Source Repository**: https://github.com/hemanthreddy7132/breifready
+
 ## Round 1 & Core Features Status
 
 | Feature / Requirement | Status | Implementation |
@@ -46,4 +49,4 @@
 2. **Shareable client questionnaire**: Generate a private, expiring, deletable, rate-limited link where the client can answer only the open questions in a clean no-login form, and let the builder review and import verified answers into the draft brief.
    - **Done when:** Saving open questions produces a token-gated `/q/:token` endpoint with 30-day expiry, rate limiting, and delete support; a client submits answers without signing in; and the builder can inspect and import quoted answers into the brief with Supertest + Playwright tests passing.
 3. **Extractor accuracy benchmark**: Build a benchmark suite of 60+ labelled real-world client requests, measure field-level precision and recall, fix the top extraction failure modes, run the benchmark in automated tests, and publish the measured results honestly.
-   - **Done when:** A versioned benchmark dataset of >=60 labelled requests runs in `npm test`, prints precision and recall per category/decision, enforces minimum regression thresholds, and the measured scores and remaining failure modes are documented in `README.md`.
+   - **Done when:** A versioned benchmark dataset of >=60 labelled requests runs in `npm test`, achieves at least **90% precision on Confirmed items** and at least **80% accuracy/F1 on fixed 12-decision detection** (with honest reporting of exact scores and any unmet threshold/failure modes in `README.md`), and enforces minimum regression thresholds.

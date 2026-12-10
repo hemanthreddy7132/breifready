@@ -1,5 +1,8 @@
 # BriefReady
 
+- **Live App**: https://breifready-28cj.onrender.com
+- **Repository**: https://github.com/hemanthreddy7132/breifready
+
 **BriefReady** turns a messy client message (email, WhatsApp, Slack, or DM) into a verified, editable draft project brief—separating **Confirmed** facts from **Unclear** vague phrases and **Missing** decisions without ever inventing a requirement.
 
 The core workflow runs **100% locally in the browser** with no sign-in and no database required. An additive **Node/Express backend + optional PostgreSQL database** adds server-side AI extraction and expiring private share links (`Save brief`) when enabled.
@@ -57,7 +60,7 @@ See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Doc
 ## Roadmap (Round 3 Planned Improvements)
 1. **Client reply loop with version history**: Paste client replies to turn `Missing`/`Unclear` items into `Confirmed` using verified reply quotes, view version diffs, and flag new scope.
 2. **Shareable client questionnaire**: Private, expiring, deletable, rate-limited no-login link for clients to answer open questions and import answers into the brief.
-3. **Extractor accuracy benchmark**: 60+ labelled client requests with automated precision/recall reporting and published benchmark results.
+3. **Extractor accuracy benchmark**: 60+ labelled client requests targeting >=90% precision on Confirmed items and >=80% on 12-decision detection, with automated reporting and honest disclosure of any unmet metrics.
 
 ## Limitations
 - **Rule-based English extraction**: The offline deterministic engine uses structured English patterns in `src/data/`; unusual phrasing defaults to `Missing` / `"To be confirmed"` rather than guessing.
