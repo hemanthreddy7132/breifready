@@ -203,6 +203,15 @@ describe('BriefReady Backend API (Supertest)', () => {
       .set('Origin', 'http://127.0.0.1:4188');
     expect(prodBlockedLocalhost.status).toBe(403);
     expect(prodBlockedLocalhost.body.code).toBe('CORS_FORBIDDEN');
+
+    // Same-origin single-service request (matching Host + X-Forwarded-Proto) is always allowed
+    const sameOriginRes = await request(app)
+      .post('/api/extract')
+      .set('Host', 'breifready-28cj.onrender.com')
+      .set('X-Forwarded-Proto', 'https')
+      .set('Origin', 'https://breifready-28cj.onrender.com')
+      .send({ text: '' });
+    expect(sameOriginRes.status).toBe(400); // Reaches validation instead of 403 CORS
   });
 
   it('rejects validation errors and oversized inputs with consistent { error, code }', async () => {

@@ -12,7 +12,7 @@ export function loadConfig(overrides = {}) {
   if (hasExplicitAllowedOrigins) {
     allowedOrigins = String(env.ALLOWED_ORIGINS)
       .split(',')
-      .map((o) => o.trim())
+      .map((o) => o.trim().replace(/\/$/, ''))
       .filter(Boolean);
   } else if (env.RENDER_EXTERNAL_URL) {
     allowedOrigins = [String(env.RENDER_EXTERNAL_URL).trim().replace(/\/$/, '')];
@@ -23,6 +23,13 @@ export function loadConfig(overrides = {}) {
       'http://localhost:4173',
       'http://127.0.0.1:4173',
     ];
+  }
+
+  if (env.RENDER_EXTERNAL_URL) {
+    const renderOrigin = String(env.RENDER_EXTERNAL_URL).trim().replace(/\/$/, '');
+    if (renderOrigin && !allowedOrigins.includes(renderOrigin)) {
+      allowedOrigins.push(renderOrigin);
+    }
   }
 
   return {

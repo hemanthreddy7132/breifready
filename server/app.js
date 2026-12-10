@@ -35,12 +35,18 @@ function maskLogPath(pathStr) {
   return pathStr;
 }
 
-function isOriginAllowed(origin, config) {
-  if (config.allowedOrigins.includes(origin)) {
+function isOriginAllowed(origin, config, req) {
+  const normalized = String(origin || '').replace(/\/$/, '');
+  const host = req?.get?.('host');
+  const selfOrigin = host ? `${req.protocol}://${host}` : '';
+  if (selfOrigin && normalized === selfOrigin) {
+    return true;
+  }
+  if (config.allowedOrigins.includes(normalized)) {
     return true;
   }
   if (config.nodeEnv !== 'production') {
-    return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(origin);
+    return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(normalized);
   }
   return false;
 }
@@ -91,7 +97,7 @@ export function createApp({
     if (!origin) {
       return callback(null, { origin: false });
     }
-    if (isOriginAllowed(origin, config)) {
+    if (isOriginAllowed(origin, config, req)) {
       return callback(null, {
         origin: true,
         methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
