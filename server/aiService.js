@@ -219,8 +219,10 @@ export async function checkAiHealth(
   }
 
   const now = Date.now();
-  const ttl = Number(config.aiHealthTtlMs || 600000);
-  if (tracker.checkedAt > 0 && now - tracker.checkedAt < ttl && tracker.provider === provider) {
+  const successTtl = Number(config.aiHealthTtlMs || 600000);
+  const failureTtl = Math.min(successTtl, 30000);
+  const effectiveTtl = tracker.available ? successTtl : failureTtl;
+  if (tracker.checkedAt > 0 && now - tracker.checkedAt < effectiveTtl && tracker.provider === provider) {
     return {
       configured: true,
       available: tracker.available,
@@ -233,7 +235,7 @@ export async function checkAiHealth(
     return tracker.inFlightProbe;
   }
 
-  const probeTimeout = Math.min(Number(config.aiTimeoutMs || 8000), 4000);
+  const probeTimeout = Number(config.aiTimeoutMs || 8000);
   const probePrompt = config.geminiApiKey
     ? 'Return strict JSON: {"proposals":[]}'
     : 'Client Request:\n"""\nPing\n"""';
