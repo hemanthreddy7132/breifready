@@ -1,0 +1,295 @@
+import crypto from 'node:crypto';
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import { loadConfig } from './config.js';
+import {
+  checkDatabaseHealth,
+  deleteBriefRecordByToken,
+  getBriefRecordByToken,
+  saveBriefRecord,
+} from './db.js';
+import { getAiAvailability, runVerifiedAiExtraction } from './aiService.js';
+import {
+  validateExtractBody,
+  validateSaveBriefBody,
+  validateTokenParam,
+} from './validation.js';
+
+function maskLogPath(pathStr) {
+  if (pathStr.startsWith('/api/briefs/')) {
+    return '/api/briefs/:token';
+  }
+  return pathStr;
+}
+
+export function createApp({
+  config: configOverrides,
+  pool = null,
+  fetchImpl = fetch,
+  enableLogging = true,
+} = {}) {
+  const config =
+    configOverrides && typeof configOverrides.port === 'number'
+      ? configOverrides
+      : loadConfig(configOverrides);
+
+  const app = express();
+  app.disable('x-powered-by');
+
+  // Security headers
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+
+  // Privacy-preserving request logging (never logs bodies, request text, brief content, or tokens)
+  if (enableLogging) {
+    app.use((req, res, next) => {
+      const start = Date.now();
+      const requestId = crypto.randomUUID().slice(0, 8);
+      res.on('finish', () => {
+        const ms = Date.now() - start;
+        console.log(
+          `[API] ${requestId} ${req.method} ${maskLogPath(req.path)} -> ${res.statusCode} (${ms}ms)`
+        );
+      });
+      next();
+    });
+  }
+
+  // Restricted CORS
+  const corsOptionsDelegate = (req, callback) => {
+    const origin = req.header('Origin');
+    if (!origin) {
+      return callback(null, { origin: false });
+    }
+    if (config.allowedOrigins.includes(origin)) {
+      return callback(null, {
+        origin: true,
+        methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type'],
+        maxAge: 600,
+      });
+    }
+    const err = new Error('Origin not allowed by CORS policy.');
+    err.status = 403;
+    err.code = 'CORS_FORBIDDEN';
+    return callback(err);
+  };
+  app.use('/api', cors(corsOptionsDelegate));
+
+  // JSON body parser with size limit
+  app.use(express.json({ limit: config.jsonBodyLimit }));
+
+  // Rate limiting
+  const generalLimiter = rateLimit({
+    windowMs: config.rateLimitWindowMs,
+    limit: config.rateLimitGeneralMax,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: 'Too many requests. Please slow down and try again shortly.',
+        code: 'RATE_LIMITED',
+      });
+    },
+  });
+
+  const extractLimiter = rateLimit({
+    windowMs: config.rateLimitWindowMs,
+    limit: config.rateLimitExtractMax,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: 'AI extraction rate limit exceeded. Local rule analysis remains available.',
+        code: 'RATE_LIMITED',
+      });
+    },
+  });
+
+  app.use('/api', generalLimiter);
+
+  // GET /api/health
+  app.get('/api/health', async (_req, res) => {
+    const database = await checkDatabaseHealth(pool);
+    const ai = getAiAvailability(config);
+    res.json({
+      status: 'ok',
+      version: config.version,
+      database,
+      ai,
+    });
+  });
+
+  // POST /api/extract
+  app.post('/api/extract', extractLimiter, async (req, res) => {
+    const validation = validateExtractBody(req.body, config.maxRequestChars);
+    if (!validation.ok) {
+      return res.status(validation.status).json({
+        error: validation.error,
+        code: validation.code,
+      });
+    }
+
+    const result = await runVerifiedAiExtraction(validation.text, config, fetchImpl);
+    if (!result.ok) {
+      return res.status(result.status).json({
+        error: result.error,
+        code: result.code,
+      });
+    }
+
+    return res.json({
+      proposals: result.proposals,
+      rejectedCount: result.rejectedCount,
+      provider: result.provider,
+    });
+  });
+
+  // POST /api/briefs (Save brief)
+  app.post('/api/briefs', async (req, res) => {
+    if (!pool) {
+      return res.status(503).json({
+        error: 'Saving is currently unavailable (database is not configured). Your local brief remains active.',
+        code: 'DB_UNAVAILABLE',
+      });
+    }
+
+    const validation = validateSaveBriefBody(req.body, config.maxRequestChars);
+    if (!validation.ok) {
+      return res.status(validation.status).json({
+        error: validation.error,
+        code: validation.code,
+      });
+    }
+
+    try {
+      const saved = await saveBriefRecord(pool, {
+        ...validation.data,
+        ttlDays: config.briefTtlDays,
+      });
+      return res.status(201).json({
+        id: saved.id,
+        token: saved.token,
+        createdAt: saved.created_at,
+        expiresAt: saved.expires_at,
+      });
+    } catch {
+      return res.status(503).json({
+        error: 'Saving is currently unavailable because the database could not be reached.',
+        code: 'DB_UNAVAILABLE',
+      });
+    }
+  });
+
+  // GET /api/briefs/:token (Load brief)
+  app.get('/api/briefs/:token', async (req, res) => {
+    const tokenCheck = validateTokenParam(req.params.token);
+    if (!tokenCheck.ok) {
+      return res.status(tokenCheck.status).json({
+        error: tokenCheck.error,
+        code: tokenCheck.code,
+      });
+    }
+
+    if (!pool) {
+      return res.status(503).json({
+        error: 'Loading saved briefs is currently unavailable (database is not configured).',
+        code: 'DB_UNAVAILABLE',
+      });
+    }
+
+    try {
+      const row = await getBriefRecordByToken(pool, tokenCheck.token);
+      if (!row) {
+        return res.status(404).json({
+          error: 'Saved brief was not found or has expired.',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      return res.json({
+        token: row.token,
+        brief: row.brief_json,
+        checklist: row.checklist_json,
+        questions: row.questions_json || [],
+        originalRequest: row.original_request,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+      });
+    } catch {
+      return res.status(503).json({
+        error: 'Loading saved briefs is currently unavailable because the database is offline.',
+        code: 'DB_UNAVAILABLE',
+      });
+    }
+  });
+
+  // DELETE /api/briefs/:token (Delete brief)
+  app.delete('/api/briefs/:token', async (req, res) => {
+    const tokenCheck = validateTokenParam(req.params.token);
+    if (!tokenCheck.ok) {
+      return res.status(tokenCheck.status).json({
+        error: tokenCheck.error,
+        code: tokenCheck.code,
+      });
+    }
+
+    if (!pool) {
+      return res.status(503).json({
+        error: 'Deleting saved briefs is currently unavailable (database is not configured).',
+        code: 'DB_UNAVAILABLE',
+      });
+    }
+
+    try {
+      const deleted = await deleteBriefRecordByToken(pool, tokenCheck.token);
+      if (!deleted) {
+        return res.status(404).json({
+          error: 'Saved brief was not found.',
+          code: 'NOT_FOUND',
+        });
+      }
+      return res.json({ deleted: true });
+    } catch {
+      return res.status(503).json({
+        error: 'Deleting saved briefs is currently unavailable because the database is offline.',
+        code: 'DB_UNAVAILABLE',
+      });
+    }
+  });
+
+  // 404 for unknown API routes
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      error: 'API route not found.',
+      code: 'NOT_FOUND',
+    });
+  });
+
+  // Consistent JSON error handler
+  app.use((err, _req, res, _next) => {
+    if (err?.type === 'entity.too.large') {
+      return res.status(413).json({
+        error: `Request payload exceeds limit (${config.jsonBodyLimit}).`,
+        code: 'PAYLOAD_TOO_LARGE',
+      });
+    }
+    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+      return res.status(400).json({
+        error: 'Malformed JSON in request body.',
+        code: 'INVALID_JSON',
+      });
+    }
+    const status = err?.status || 500;
+    const code = err?.code || 'INTERNAL_ERROR';
+    const message = status >= 500 ? 'Internal server error.' : err?.message || 'Request failed.';
+    return res.status(status).json({ error: message, code });
+  });
+
+  return { app, config };
+}
