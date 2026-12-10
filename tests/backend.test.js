@@ -1,0 +1,469 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../server/app.js';
+import { loadConfig } from '../server/config.js';
+import { cleanupExpiredBriefs } from '../server/db.js';
+
+/**
+ * Parameterized in-memory Postgres Pool adapter for testing `server/db.js`
+ * queries end-to-end without requiring a local Docker/PostgreSQL daemon.
+ */
+function createFakePgPool({ failQueries = false } = {}) {
+  const rows = [];
+  let nextId = 1;
+
+  return {
+    rows,
+    async query(sql, params = []) {
+      if (failQueries) {
+        const err = new Error('connect ECONNREFUSED 127.0.0.1:5432');
+        err.code = 'ECONNREFUSED';
+        throw err;
+      }
+
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+
+      if (normalized === 'SELECT 1') {
+        return { rows: [{ '?column?': 1 }], rowCount: 1 };
+      }
+
+      if (normalized.startsWith('INSERT INTO briefs')) {
+        const [token, briefJson, checklistJson, questionsJson, originalRequest, expiresAt] = params;
+        const row = {
+          id: nextId++,
+          token,
+          brief_json: JSON.parse(briefJson),
+          checklist_json: JSON.parse(checklistJson),
+          questions_json: JSON.parse(questionsJson),
+          original_request: originalRequest,
+          created_at: new Date().toISOString(),
+          expires_at: expiresAt,
+        };
+        rows.push(row);
+        return { rows: [row], rowCount: 1 };
+      }
+
+      if (normalized.startsWith('SELECT id, token, brief_json')) {
+        const [token] = params;
+        const now = Date.now();
+        const found = rows.find(
+          (r) => r.token === token && new Date(r.expires_at).getTime() > now
+        );
+        return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
+      }
+
+      if (normalized.startsWith('DELETE FROM briefs WHERE token = $1')) {
+        const [token] = params;
+        const idx = rows.findIndex((r) => r.token === token);
+        if (idx === -1) return { rows: [], rowCount: 0 };
+        const [removed] = rows.splice(idx, 1);
+        return { rows: [{ id: removed.id }], rowCount: 1 };
+      }
+
+      if (normalized.startsWith('DELETE FROM briefs WHERE expires_at <= NOW()')) {
+        const now = Date.now();
+        let removed = 0;
+        for (let i = rows.length - 1; i >= 0; i -= 1) {
+          if (new Date(rows[i].expires_at).getTime() <= now) {
+            rows.splice(i, 1);
+            removed += 1;
+          }
+        }
+        return { rows: [], rowCount: removed };
+      }
+
+      throw new Error(`Unexpected SQL in test pool: ${normalized}`);
+    },
+  };
+}
+
+function makeTestConfig(overrides = {}) {
+  return loadConfig({
+    ALLOWED_ORIGINS: 'http://localhost:5173',
+    JSON_BODY_LIMIT: '10kb',
+    MAX_REQUEST_CHARS: '500',
+    AI_TIMEOUT_MS: '250',
+    RATE_LIMIT_WINDOW_MS: '60000',
+    RATE_LIMIT_GENERAL_MAX: '100',
+    RATE_LIMIT_EXTRACT_MAX: '20',
+    GEMINI_API_KEY: '',
+    OPENAI_API_KEY: '',
+    ...overrides,
+  });
+}
+
+describe('BriefReady Backend API (Supertest)', () => {
+  it('GET /api/health reports status, version, database, and AI availability', async () => {
+    const pool = createFakePgPool();
+    const { app } = createApp({
+      config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini-key' }),
+      pool,
+      enableLogging: false,
+    });
+
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.headers['x-content-type-options']).toBe('nosniff'); // helmet
+    expect(res.body).toEqual({
+      status: 'ok',
+      version: '1.0.0',
+      database: { available: true },
+      ai: { available: true, provider: 'gemini' },
+    });
+  });
+
+  it('GET /api/health reports degraded DB/AI cleanly when unconfigured or DB offline', async () => {
+    const downPool = createFakePgPool({ failQueries: true });
+    const { app } = createApp({
+      config: makeTestConfig(),
+      pool: downPool,
+      enableLogging: false,
+    });
+
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.database.available).toBe(false);
+    expect(res.body.ai).toEqual({ available: false, provider: null });
+  });
+
+  it('enforces restricted CORS origins', async () => {
+    const { app } = createApp({
+      config: makeTestConfig({ ALLOWED_ORIGINS: 'http://localhost:5173' }),
+      enableLogging: false,
+    });
+
+    const okRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'http://localhost:5173');
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+
+    const blockedRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://evil.example.com');
+    expect(blockedRes.status).toBe(403);
+    expect(blockedRes.body.code).toBe('CORS_FORBIDDEN');
+  });
+
+  it('rejects validation errors and oversized inputs with consistent { error, code }', async () => {
+    const pool = createFakePgPool();
+    const { app } = createApp({
+      config: makeTestConfig({ JSON_BODY_LIMIT: '1kb', MAX_REQUEST_CHARS: '120' }),
+      pool,
+      enableLogging: false,
+    });
+
+    // Empty text
+    const rEmpty = await request(app).post('/api/extract').send({ text: '   ' });
+    expect(rEmpty.status).toBe(400);
+    expect(rEmpty.body.code).toBe('EMPTY_TEXT');
+
+    // Non-string text
+    const rType = await request(app).post('/api/extract').send({ text: 12345 });
+    expect(rType.status).toBe(400);
+    expect(rType.body.code).toBe('INVALID_TEXT_TYPE');
+
+    // Exceeds MAX_REQUEST_CHARS
+    const rChars = await request(app)
+      .post('/api/extract')
+      .send({ text: 'x'.repeat(200) });
+    expect(rChars.status).toBe(400);
+    expect(rChars.body.code).toBe('INPUT_TOO_LARGE');
+
+    // Exceeds JSON_BODY_LIMIT (1kb)
+    const rBodyLimit = await request(app)
+      .post('/api/extract')
+      .send({ text: 'a'.repeat(2048) });
+    expect(rBodyLimit.status).toBe(413);
+    expect(rBodyLimit.body.code).toBe('PAYLOAD_TOO_LARGE');
+
+    // Invalid save payload
+    const rBadSave = await request(app)
+      .post('/api/briefs')
+      .send({ brief: [], checklist: [] });
+    expect(rBadSave.status).toBe(400);
+    expect(rBadSave.body.code).toBe('INVALID_BRIEF');
+
+    // Invalid token format
+    const rBadToken = await request(app).get('/api/briefs/too-short');
+    expect(rBadToken.status).toBe(400);
+    expect(rBadToken.body.code).toBe('INVALID_TOKEN');
+  });
+
+  it('enforces stricter rate limiting on /api/extract', async () => {
+    const { app } = createApp({
+      config: makeTestConfig({ RATE_LIMIT_EXTRACT_MAX: '2', RATE_LIMIT_GENERAL_MAX: '50' }),
+      enableLogging: false,
+    });
+
+    await request(app).post('/api/extract').send({ text: 'Build a website' });
+    await request(app).post('/api/extract').send({ text: 'Build a website' });
+    const limited = await request(app).post('/api/extract').send({ text: 'Build a website' });
+
+    expect(limited.status).toBe(429);
+    expect(limited.body.code).toBe('RATE_LIMITED');
+  });
+
+  it('POST /api/extract succeeds, filters hallucinated quotes, and drops invalid items', async () => {
+    const mockFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    proposals: [
+                      {
+                        label: 'Confirmed',
+                        title: 'GDPR compliance',
+                        quote: 'GDPR compliant',
+                        note: 'Explicit requirement',
+                        question: '',
+                        priority: 'high',
+                      },
+                      {
+                        label: 'Confirmed',
+                        title: 'Hallucinated budget',
+                        quote: '$99,000 budget',
+                        note: 'Invented by model',
+                        question: '',
+                        priority: 'blocking',
+                      },
+                      {
+                        label: 'Unclear',
+                        title: 'Missing quote field',
+                        quote: '',
+                        note: 'Invalid structure',
+                        question: 'Clarify?',
+                        priority: 'medium',
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+
+    const { app } = createApp({
+      config: makeTestConfig({ GEMINI_API_KEY: 'test-key' }),
+      fetchImpl: mockFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app)
+      .post('/api/extract')
+      .send({ text: 'Build a React website that is GDPR compliant.' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.provider).toBe('gemini');
+    expect(res.body.proposals).toHaveLength(1);
+    expect(res.body.proposals[0].quote).toBe('GDPR compliant');
+    expect(res.body.proposals[0].verified).toBe(true);
+    expect(res.body.rejectedCount).toBe(2);
+  });
+
+  it('POST /api/extract handles timeout with 1 retry and returns 504 AI_TIMEOUT', async () => {
+    let attempts = 0;
+    const timingOutFetch = (_url, { signal }) =>
+      new Promise((_resolve, reject) => {
+        attempts += 1;
+        signal.addEventListener('abort', () => {
+          const err = new Error('Aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+
+    const { app } = createApp({
+      config: makeTestConfig({ OPENAI_API_KEY: 'test-openai', AI_TIMEOUT_MS: '200' }),
+      fetchImpl: timingOutFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app)
+      .post('/api/extract')
+      .send({ text: 'Build an online store.' });
+
+    expect(attempts).toBe(2); // initial attempt + 1 retry
+    expect(res.status).toBe(504);
+    expect(res.body.code).toBe('AI_TIMEOUT');
+  });
+
+  it('POST /api/extract retries once on upstream error and succeeds if retry succeeds', async () => {
+    let attempts = 0;
+    const flakyFetch = async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  proposals: [
+                    {
+                      label: 'Confirmed',
+                      title: 'HIPAA requirement',
+                      quote: 'HIPAA',
+                      note: 'Healthcare standard',
+                      question: '',
+                      priority: 'blocking',
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      };
+    };
+
+    const { app } = createApp({
+      config: makeTestConfig({ OPENAI_API_KEY: 'test-openai' }),
+      fetchImpl: flakyFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app)
+      .post('/api/extract')
+      .send({ text: 'Clinic portal requiring HIPAA compliance.' });
+
+    expect(attempts).toBe(2);
+    expect(res.status).toBe(200);
+    expect(res.body.proposals).toHaveLength(1);
+  });
+
+  it('POST /api/extract handles malformed model JSON cleanly', async () => {
+    const badJsonFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'not valid json {{{' }] } }],
+      }),
+    });
+
+    const { app } = createApp({
+      config: makeTestConfig({ GEMINI_API_KEY: 'test-key' }),
+      fetchImpl: badJsonFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app)
+      .post('/api/extract')
+      .send({ text: 'Build a dashboard in React.' });
+
+    expect(res.status).toBe(502);
+    expect(res.body.code).toBe('AI_MALFORMED_JSON');
+  });
+
+  it('supports full Save / Load / Delete brief round trip and respects optional original request', async () => {
+    const pool = createFakePgPool();
+    const { app } = createApp({
+      config: makeTestConfig(),
+      pool,
+      enableLogging: false,
+    });
+
+    const payloadWithoutOriginal = {
+      brief: [{ key: 'deliverable', label: 'Deliverable', value: 'website', confirmed: true }],
+      checklist: [{ id: 'c1', text: 'Build website', quote: 'website', done: false }],
+      questions: [{ id: 'q1', question: 'What is your budget?', priority: 'blocking' }],
+      includeOriginalRequest: false,
+      originalRequest: 'Secret text that should NOT be saved',
+    };
+
+    const saveRes = await request(app).post('/api/briefs').send(payloadWithoutOriginal);
+    expect(saveRes.status).toBe(201);
+    expect(saveRes.body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+
+    const loadRes = await request(app).get(`/api/briefs/${saveRes.body.token}`);
+    expect(loadRes.status).toBe(200);
+    expect(loadRes.body.brief).toHaveLength(1);
+    expect(loadRes.body.checklist).toHaveLength(1);
+    expect(loadRes.body.originalRequest).toBeNull();
+
+    // Save WITH original request opted in
+    const saveOptInRes = await request(app)
+      .post('/api/briefs')
+      .send({
+        ...payloadWithoutOriginal,
+        includeOriginalRequest: true,
+        originalRequest: 'Please build a website',
+      });
+    expect(saveOptInRes.status).toBe(201);
+    const loadOptInRes = await request(app).get(`/api/briefs/${saveOptInRes.body.token}`);
+    expect(loadOptInRes.status).toBe(200);
+    expect(loadOptInRes.body.originalRequest).toBe('Please build a website');
+
+    // Delete first brief
+    const delRes = await request(app).delete(`/api/briefs/${saveRes.body.token}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.deleted).toBe(true);
+
+    // Loading after delete returns 404
+    const loadDeleted = await request(app).get(`/api/briefs/${saveRes.body.token}`);
+    expect(loadDeleted.status).toBe(404);
+    expect(loadDeleted.body.code).toBe('NOT_FOUND');
+  });
+
+  it('rejects expired briefs and purges them in cleanupExpiredBriefs', async () => {
+    const pool = createFakePgPool();
+    const { app } = createApp({
+      config: makeTestConfig(),
+      pool,
+      enableLogging: false,
+    });
+
+    const saveRes = await request(app)
+      .post('/api/briefs')
+      .send({
+        brief: [{ key: 'deliverable', label: 'Deliverable', value: 'website', confirmed: true }],
+        checklist: [],
+        includeOriginalRequest: false,
+      });
+
+    // Force record expiry into the past
+    pool.rows[0].expires_at = new Date(Date.now() - 60_000).toISOString();
+
+    const loadExpired = await request(app).get(`/api/briefs/${saveRes.body.token}`);
+    expect(loadExpired.status).toBe(404);
+    expect(loadExpired.body.code).toBe('NOT_FOUND');
+
+    const purgedCount = await cleanupExpiredBriefs(pool);
+    expect(purgedCount).toBe(1);
+    expect(pool.rows).toHaveLength(0);
+  });
+
+  it('returns clear 503 DB_UNAVAILABLE when database is down', async () => {
+    const downPool = createFakePgPool({ failQueries: true });
+    const { app } = createApp({
+      config: makeTestConfig(),
+      pool: downPool,
+      enableLogging: false,
+    });
+
+    const saveRes = await request(app)
+      .post('/api/briefs')
+      .send({
+        brief: [{ key: 'deliverable', label: 'Deliverable', value: 'website', confirmed: true }],
+        checklist: [],
+      });
+    expect(saveRes.status).toBe(503);
+    expect(saveRes.body.code).toBe('DB_UNAVAILABLE');
+    expect(saveRes.body.error.toLowerCase()).toContain('unavailable');
+
+    const getRes = await request(app).get('/api/briefs/abcdefghijklmnopqrstuvwxyz0123456789');
+    expect(getRes.status).toBe(503);
+    expect(getRes.body.code).toBe('DB_UNAVAILABLE');
+  });
+});
