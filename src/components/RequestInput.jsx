@@ -23,7 +23,7 @@ export function RequestInput({
   return (
     <section
       aria-labelledby="request-input-heading"
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -31,10 +31,10 @@ export function RequestInput({
             id="request-input-heading"
             className="text-base font-semibold text-slate-900 dark:text-white"
           >
-            1. Paste Client Request
+            1. Paste the request
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Paste one email or chat message. Core extraction runs locally in your browser.
+            Paste one client email or chat message below, or try a sample in one click.
           </p>
         </div>
 
@@ -60,21 +60,27 @@ export function RequestInput({
         </div>
       </div>
 
-      {/* Quick sample loader */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Sample client requests">
-        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-          Try a sample:
-        </span>
-        {SAMPLE_REQUESTS.map((sample) => (
-          <button
-            key={sample.id}
-            type="button"
-            onClick={() => onSelectSample(sample.text)}
-            className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-slate-700"
-          >
-            {sample.name}
-          </button>
-        ))}
+      {/* Prominent one-click sample loader */}
+      <div
+        className="mt-3 rounded-lg border border-blue-200/80 bg-blue-50/60 p-3 dark:border-blue-900/70 dark:bg-blue-950/25"
+        role="group"
+        aria-label="Sample client requests"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-blue-900 dark:text-blue-200">
+            Try a sample in one click:
+          </span>
+          {SAMPLE_REQUESTS.map((sample) => (
+            <button
+              key={sample.id}
+              type="button"
+              onClick={() => onSelectSample(sample.text)}
+              className="rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-900 shadow-2xs transition hover:border-blue-500 hover:bg-blue-600 hover:text-white dark:border-blue-800 dark:bg-slate-900 dark:text-blue-100 dark:hover:border-blue-500 dark:hover:bg-blue-600"
+            >
+              {sample.name}
+            </button>
+          ))}
+        </div>
       </div>
 
       <label htmlFor="client-request-textarea" className="sr-only">
@@ -84,7 +90,7 @@ export function RequestInput({
         id="client-request-textarea"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        rows={6}
+        rows={5}
         placeholder="Example: Hi! We need a modern, clean website built quickly with a few pages and a contact form, etc. Need this ASAP."
         className="mt-3 w-full resize-y rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-400"
       />
@@ -98,7 +104,8 @@ export function RequestInput({
           }
         >
           {charCount.toLocaleString()} characters
-          {isOverLimit && ` (above recommended ${MAX_RECOMMENDED_CHARS.toLocaleString()} chars — still processed locally)`}
+          {isOverLimit &&
+            ` (above recommended ${MAX_RECOMMENDED_CHARS.toLocaleString()} chars — still processed locally)`}
         </span>
 
         {!aiAvailable && (
@@ -115,7 +122,8 @@ export function RequestInput({
 
         {aiStats && (
           <span className="text-indigo-700 dark:text-indigo-300">
-            AI proposed {aiStats.proposed} extra item(s): {aiStats.addedVerified} verified, {aiStats.rejected} rejected by validator
+            AI proposed {aiStats.proposed} extra item(s): {aiStats.addedVerified} verified,{' '}
+            {aiStats.rejected} rejected by validator
           </span>
         )}
       </div>

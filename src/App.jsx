@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header.jsx';
 import { RequestInput } from './components/RequestInput.jsx';
-import { HighlightedSource } from './components/HighlightedSource.jsx';
 import { ExtractionReview } from './components/ExtractionReview.jsx';
 import { GuidedOptions } from './components/GuidedOptions.jsx';
 import { BriefOutputs } from './components/BriefOutputs.jsx';
@@ -239,6 +238,7 @@ export default function App() {
 
   const aiAvailable = Boolean(backendHealth.online && backendHealth.ai?.available);
   const dbAvailable = Boolean(backendHealth.online && backendHealth.database?.available);
+  const hasAnalysedContent = Boolean(!analysis.isEmpty || savedBriefInfo);
 
   // AI opt-in & execution
   const handleRequestToggleAi = () => {
@@ -393,13 +393,14 @@ export default function App() {
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((d) => !d)}
         validatorStats={analysis.validatorStats}
+        hasAnalysedContent={hasAnalysedContent}
         aiEnabled={aiEnabled}
         onRequestToggleAi={handleRequestToggleAi}
         backendHealth={backendHealth}
         healthChecking={healthChecking}
       />
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
         {loadingSavedBrief && (
           <div
             role="status"
@@ -418,98 +419,88 @@ export default function App() {
           </div>
         )}
 
-        {/* Top Row: Paste Input + Original Highlighted Wording Side-by-Side */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <RequestInput
-            value={rawText}
-            onChange={handleTextChange}
-            onClear={handleClear}
-            onSelectSample={handleSelectSample}
-            aiAvailable={aiAvailable}
-            aiConfigured={Boolean(backendHealth.ai?.configured)}
-            aiReason={backendHealth.ai?.reason || null}
-            aiEnabled={aiEnabled}
-            aiLoading={aiLoading}
-            aiError={aiError}
-            aiStats={analysis.aiStats}
-            onRunAi={handleRunAi}
-            backendOnline={backendHealth.online}
-          />
+        {/* 1. Paste the request */}
+        <RequestInput
+          value={rawText}
+          onChange={handleTextChange}
+          onClear={handleClear}
+          onSelectSample={handleSelectSample}
+          aiAvailable={aiAvailable}
+          aiConfigured={Boolean(backendHealth.ai?.configured)}
+          aiReason={backendHealth.ai?.reason || null}
+          aiEnabled={aiEnabled}
+          aiLoading={aiLoading}
+          aiError={aiError}
+          aiStats={analysis.aiStats}
+          onRunAi={handleRunAi}
+          backendOnline={backendHealth.online}
+        />
 
-          <HighlightedSource
-            rawText={analysis.rawText}
-            items={analysis.items}
-            activeItemId={activeItemId}
-            onSelectItem={setActiveItemId}
-          />
-        </div>
+        {/* 2. Review (Quote validator, Highlighted original, 12-decision check, Extracted findings) */}
+        <ExtractionReview
+          rawText={analysis.rawText}
+          items={analysis.items}
+          decisions={analysis.decisions}
+          validatorStats={analysis.validatorStats}
+          activeItemId={activeItemId}
+          onSelectItem={setActiveItemId}
+          isEmpty={analysis.isEmpty}
+        />
 
-        {/* Main Review & Editable Outputs Workspace */}
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <div className="space-y-5 xl:col-span-6">
-            <ExtractionReview
-              items={analysis.items}
-              decisions={analysis.decisions}
-              validatorStats={analysis.validatorStats}
-              activeItemId={activeItemId}
-              onSelectItem={setActiveItemId}
-              isEmpty={analysis.isEmpty}
-            />
+        {/* 3. Suggested options */}
+        <GuidedOptions
+          detectedTypeInfo={detectedTypeInfo}
+          selectedTypeId={selectedTypeId}
+          onSelectTypeId={setSelectedTypeId}
+          chosenOptionIds={chosenOptionIds}
+          onToggleOption={handleToggleOption}
+          onClearChosen={() => setChosenOptionIds(new Set())}
+          hasAnalysedContent={hasAnalysedContent}
+          onCopyChosen={(opts, pagesCount) => {
+            const unit = pagesCount === 1 ? 'page/screen' : 'pages/screens';
+            const lines = [
+              `CHOSEN BY USER (Proposed Options — ${pagesCount} ${unit})`,
+              '==============================================================',
+              ...opts.map((o) => `- ${o.label}`),
+            ];
+            handleCopyText(lines.join('\n'), 'Chosen options');
+          }}
+        />
 
-            <GuidedOptions
-              detectedTypeInfo={detectedTypeInfo}
-              selectedTypeId={selectedTypeId}
-              onSelectTypeId={setSelectedTypeId}
-              chosenOptionIds={chosenOptionIds}
-              onToggleOption={handleToggleOption}
-              onClearChosen={() => setChosenOptionIds(new Set())}
-              onCopyChosen={(opts, pagesCount) => {
-                const unit = pagesCount === 1 ? 'page/screen' : 'pages/screens';
-                const lines = [
-                  `CHOSEN BY USER (Proposed Options — ${pagesCount} ${unit})`,
-                  '==============================================================',
-                  ...opts.map((o) => `- ${o.label}`),
-                ];
-                handleCopyText(lines.join('\n'), 'Chosen options');
-              }}
-            />
-          </div>
-
-          <div className="xl:col-span-6">
-            <BriefOutputs
-              briefFields={briefFields}
-              onUpdateBriefField={handleUpdateBriefField}
-              onResetEdits={handleResetEdits}
-              hasManualEdits={hasManualEdits}
-              checklist={checklist}
-              onToggleChecklistItem={handleToggleChecklistItem}
-              onUpdateChecklistText={handleUpdateChecklistText}
-              onRemoveChecklistItem={handleRemoveChecklistItem}
-              onAddChecklistItem={handleAddChecklistItem}
-              questions={questions}
-              onUpdateQuestionText={handleUpdateQuestionText}
-              onRemoveQuestion={handleRemoveQuestion}
-              onAddQuestion={handleAddQuestion}
-              onCopyBrief={() => handleCopyText(formatBriefAsText(briefFields), 'Draft brief')}
-              onCopyChecklist={() =>
-                handleCopyText(formatChecklistAsText(checklist), 'Deliverables checklist')
-              }
-              onCopyQuestions={() =>
-                handleCopyText(formatQuestionsAsText(questions), 'Client questions')
-              }
-              dbAvailable={dbAvailable}
-              backendOnline={backendHealth.online}
-              onOpenSaveModal={() => {
-                setSaveError(null);
-                setSaveModalOpen(true);
-              }}
-              savedBriefInfo={savedBriefInfo}
-              onCopyPrivateLink={(url) => handleCopyText(url, 'Private link')}
-              onDeleteSavedBrief={handleDeleteSavedBrief}
-              deletingBrief={deletingBrief}
-            />
-          </div>
-        </div>
+        {/* 4. Draft brief, 5. Deliverables checklist, 6. Questions for the client */}
+        <BriefOutputs
+          hasAnalysedContent={hasAnalysedContent}
+          briefFields={briefFields}
+          onUpdateBriefField={handleUpdateBriefField}
+          onResetEdits={handleResetEdits}
+          hasManualEdits={hasManualEdits}
+          checklist={checklist}
+          onToggleChecklistItem={handleToggleChecklistItem}
+          onUpdateChecklistText={handleUpdateChecklistText}
+          onRemoveChecklistItem={handleRemoveChecklistItem}
+          onAddChecklistItem={handleAddChecklistItem}
+          questions={questions}
+          onUpdateQuestionText={handleUpdateQuestionText}
+          onRemoveQuestion={handleRemoveQuestion}
+          onAddQuestion={handleAddQuestion}
+          onCopyBrief={() => handleCopyText(formatBriefAsText(briefFields), 'Draft brief')}
+          onCopyChecklist={() =>
+            handleCopyText(formatChecklistAsText(checklist), 'Deliverables checklist')
+          }
+          onCopyQuestions={() =>
+            handleCopyText(formatQuestionsAsText(questions), 'Client questions')
+          }
+          dbAvailable={dbAvailable}
+          backendOnline={backendHealth.online}
+          onOpenSaveModal={() => {
+            setSaveError(null);
+            setSaveModalOpen(true);
+          }}
+          savedBriefInfo={savedBriefInfo}
+          onCopyPrivateLink={(url) => handleCopyText(url, 'Private link')}
+          onDeleteSavedBrief={handleDeleteSavedBrief}
+          deletingBrief={deletingBrief}
+        />
       </main>
 
       <AiConsentModal

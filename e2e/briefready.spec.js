@@ -1,25 +1,86 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('BriefReady E2E (Built App)', () => {
-  test('core workflow runs end-to-end with backend OFF: sample, highlights, guided options, edit, copy, HTML safety', async ({
+  test('shows neutral empty state, strict 1-6 reading order, and disabled buttons before any request is pasted', async ({
     page,
   }) => {
     await page.goto('/');
 
-    // 1. Backend-off behavior: indicator shows Offline, AI & Save buttons are disabled with explanations
+    // 1. Strict 1-6 reading order in DOM and vertical layout (desktop)
+    const headings = [
+      '1. Paste the request',
+      '2. Review',
+      '3. Suggested options',
+      '4. Draft brief',
+      '5. Deliverables checklist',
+      '6. Questions for the client',
+    ];
+    let prevTop = -1;
+    for (const text of headings) {
+      const h = page.getByRole('heading', { name: text });
+      await expect(h).toBeVisible();
+      const box = await h.boundingBox();
+      expect(box.y).toBeGreaterThan(prevTop);
+      prevTop = box.y;
+    }
+
+    // 2. Neutral empty state: no Missing badges, no "0 / 12 confirmed", no "Unresolved", no "all 12 core decisions are confirmed"
+    await expect(page.getByText('0 / 12 confirmed')).toHaveCount(0);
+    await expect(page.getByText('Unresolved', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Missing', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('all 12 core decisions are confirmed')).toHaveCount(0);
+    await expect(page.getByText('Questions will appear after you review a request.')).toBeVisible();
+    await expect(page.getByText('Paste a request above to see the 12-decision check.')).toBeVisible();
+    await expect(page.getByText('Paste a request above to generate an editable draft brief.')).toBeVisible();
+
+    // 3. Save brief and Copy buttons are disabled with explanatory tooltips
+    for (const btn of [
+      page.getByTestId('save-brief-btn'),
+      page.getByRole('button', { name: 'Copy Brief' }),
+      page.getByRole('button', { name: 'Copy Checklist' }),
+      page.getByRole('button', { name: 'Copy Questions' }),
+    ]) {
+      await expect(btn).toBeDisabled();
+      const title = await btn.getAttribute('title');
+      expect(title && title.trim().length).toBeGreaterThan(10);
+    }
+
+    // 4. Same reading order on mobile (375px)
+    await page.setViewportSize({ width: 375, height: 812 });
+    let mobilePrevTop = -1;
+    for (const text of headings) {
+      const box = await page.getByRole('heading', { name: text }).boundingBox();
+      expect(box.y).toBeGreaterThan(mobilePrevTop);
+      mobilePrevTop = box.y;
+    }
+  });
+
+  test('core workflow runs end-to-end with backend OFF after pasting a request: sample, highlights, guided options, edit, copy, HTML safety', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // 1. Backend-off behavior: indicator shows Offline, AI & Save buttons are disabled
     await expect(page.getByTestId('backend-status-pill')).toContainText('Backend: Offline');
     await expect(page.getByTestId('ai-assist-toggle')).toBeDisabled();
     await expect(page.getByTestId('save-brief-btn')).toBeDisabled();
-    await expect(page.getByTestId('save-unavailable-note')).toContainText('Save brief unavailable');
 
     // 2. Click a sample request ("Online Store Partial Spec")
     await page.getByRole('button', { name: 'Online Store Partial Spec' }).click();
 
-    // Check validator badge and labelled results
+    // Check validator badge, 12-decision summary, and labelled results
     await expect(page.getByTestId('validator-badge')).toContainText('quotes verified');
+    await expect(page.getByText('7 / 12 confirmed')).toBeVisible();
     await expect(page.getByRole('tab', { name: /Confirmed \(/ })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Unclear \(/ })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Missing \(/ })).toBeVisible();
+
+    // Copy buttons enable once content is analysed; Save remains disabled with DB/backend-offline note
+    await expect(page.getByRole('button', { name: 'Copy Brief' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Copy Checklist' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Copy Questions' })).toBeEnabled();
+    await expect(page.getByTestId('save-brief-btn')).toBeDisabled();
+    await expect(page.getByTestId('save-unavailable-note')).toContainText('Save brief unavailable');
 
     // Check highlighted quotes in Original Wording panel
     const highlightBox = page.getByLabel('Original request with highlighted quotes');
@@ -85,7 +146,7 @@ test.describe('BriefReady E2E (Built App)', () => {
           status: 'ok',
           version: '1.0.0',
           database: { available: true },
-          ai: { available: true, provider: 'gemini' },
+          ai: { configured: true, available: true, provider: 'gemini' },
         }),
       });
     });
@@ -117,9 +178,11 @@ test.describe('BriefReady E2E (Built App)', () => {
 
     await expect(page.getByTestId('backend-status-pill')).toContainText('Backend: Online (DB + AI)');
     await expect(page.getByTestId('ai-assist-toggle')).toBeEnabled();
-    await expect(page.getByTestId('save-brief-btn')).toBeEnabled();
+    // Save brief stays disabled until a request is pasted/analysed
+    await expect(page.getByTestId('save-brief-btn')).toBeDisabled();
 
     await page.getByRole('button', { name: 'Vague Website Request' }).click();
+    await expect(page.getByTestId('save-brief-btn')).toBeEnabled();
     await page.getByTestId('save-brief-btn').click();
     await expect(page.getByRole('dialog')).toContainText('Save Brief to Private Link?');
     await page.getByRole('button', { name: 'Agree & Save Brief' }).click();
@@ -150,6 +213,7 @@ test.describe('BriefReady E2E (Built App)', () => {
     });
 
     await page.goto('/');
+    await page.getByRole('button', { name: 'Vague Website Request' }).click();
     await expect(page.getByTestId('backend-status-pill')).toContainText('Backend: Online (Core only)');
     await expect(page.getByTestId('save-brief-btn')).toBeDisabled();
 

@@ -4,6 +4,7 @@ export function Header({
   darkMode,
   onToggleDarkMode,
   validatorStats,
+  hasAnalysedContent,
   aiEnabled,
   onRequestToggleAi,
   backendHealth,
@@ -110,7 +111,7 @@ export function Header({
               }`}
               aria-hidden="true"
             />
-            <span>{validatorStats.label}</span>
+            <span>{hasAnalysedContent ? validatorStats.label : 'Waiting for request'}</span>
           </div>
 
           {/* Optional AI Toggle (disabled with explanation unless /api/health reports AI available) */}

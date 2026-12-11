@@ -9,6 +9,7 @@ export function GuidedOptions({
   onToggleOption,
   onClearChosen,
   onCopyChosen,
+  hasAnalysedContent,
 }) {
   const activeType =
     PROJECT_TYPES.find((p) => p.id === (selectedTypeId || detectedTypeInfo.projectType.id)) ||
@@ -24,7 +25,7 @@ export function GuidedOptions({
   return (
     <section
       aria-labelledby="guided-options-heading"
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -33,19 +34,22 @@ export function GuidedOptions({
               id="guided-options-heading"
               className="text-base font-semibold text-slate-900 dark:text-white"
             >
-              Guided Options
+              3. Suggested options
             </h2>
             <span className="rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200">
               Suggested
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-            Curated options for unresolved decisions. Suggested options are NEVER added to the brief automatically — ticked items go only to “Chosen by user”.
+            Curated options for open decisions. Suggested options are NEVER added to the brief automatically — ticked items go only to “Chosen by user”.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <label htmlFor="project-type-select" className="text-xs font-medium text-slate-600 dark:text-slate-300">
+          <label
+            htmlFor="project-type-select"
+            className="text-xs font-medium text-slate-600 dark:text-slate-300"
+          >
             Project type:
           </label>
           <select
@@ -65,6 +69,12 @@ export function GuidedOptions({
           </select>
         </div>
       </div>
+
+      {!hasAnalysedContent && (
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          Paste a request above to auto-detect the project type, or browse optional suggestions below.
+        </p>
+      )}
 
       {!detectedTypeInfo.isDefault && detectedTypeInfo.matchedKeywords.length > 0 && (
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
