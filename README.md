@@ -25,15 +25,7 @@ npm run dev
 ```
 
 ### 2. Full Stack (Frontend + Express Backend + Optional Postgres)
-1. Copy `.env.example` to `.env` and adjust values if needed (never commit `.env`):
-   - **Bash (macOS / Linux / Git Bash)**:
-     ```bash
-     cp .env.example .env
-     ```
-   - **PowerShell (Windows)**:
-     ```powershell
-     Copy-Item .env.example .env
-     ```
+1. Create a `.env` file with your local environment variables (see [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for variable names; never commit `.env`).
 2. *(Optional)* Start PostgreSQL locally via Docker or point `DATABASE_URL` in `.env` at an existing Postgres instance, then apply migrations:
    ```bash
    docker compose up -d postgres

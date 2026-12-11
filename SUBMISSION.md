@@ -27,7 +27,7 @@
 - **Guided Options by Project Type (`src/components/GuidedOptions.jsx`)**: Detects `Website`, `Online store`, `Payment app with admin and KYC`, `Mobile app`, or `Dashboard`; displays curated `Suggested` menus never auto-added to the brief; isolates ticked items into `"Chosen by user"` with a live chosen page/screen count.
 - **Optional AI Extraction Layer (`server/aiService.js`, `src/api/client.js`, `AiConsentModal.jsx`)**: OFF by default, enabled only when `/api/health` confirms the live provider is available, asks explicit user consent before sending text, enforces strict JSON + timeout + 1 retry, passes every item through the shared validator, and falls back seamlessly to the rule engine.
 - **Express API & Optional PostgreSQL Persistence (`/server`, `docker-compose.yml`, `server/migrations/`)**: `GET /api/health`, `POST /api/extract`, `POST /api/briefs`, `GET /api/briefs/:token`, `DELETE /api/briefs/:token` with `helmet`, CORS allowlist, rate limiting, strict validation, privacy-safe logging, 30-day TTL + cleanup job, and graceful offline/DB-down degradation.
-- **Deployment Readiness**: `Dockerfile`, `.dockerignore`, `.env.example`, and `DEPLOY.md`.
+- **Deployment Readiness**: `Dockerfile`, `.dockerignore`, and `DEPLOY.md`.
 
 ## Technology and Implementation Details
 - **Frontend**: React 19, Vite 6, Tailwind CSS v4, zero external UI component libraries.
@@ -40,7 +40,7 @@
    - **Core Resilience**: The core brief-building workflow still runs **100% locally in the browser** with the backend and database completely OFF. Backend and Postgres features are strictly additive: `/api/health` gates **AI Assist** and **Save brief**, and any offline/5xx/timeout response falls back cleanly to local mode.
    - **What Is Stored and For How Long**: Nothing is stored automatically. Only when the user clicks **Save brief** and confirms the consent notice does the server store the edited brief JSON, checklist JSON, questions JSON, and—only if the user explicitly ticks the unchecked-by-default checkbox—the original pasted text, keyed by a random 256-bit token. Records automatically expire after **30 days** (`expires_at`), can be deleted immediately via `DELETE /api/briefs/:token`, and expired rows are purged by a periodic cleanup job.
 2. **Added Centralized Frontend API Client & Deployment Artifacts**:
-   - Added `src/api/client.js`, `SaveBriefModal.jsx`, `Dockerfile`, `DEPLOY.md`, and `.env.example`.
+   - Added `src/api/client.js`, `SaveBriefModal.jsx`, `Dockerfile`, and `DEPLOY.md`.
 
 ## Three Improvements for Round 3
 1. **Client reply loop with version history**: Paste the client's answers to open questions, turn `Missing`/`Unclear` items into `Confirmed` using only verbatim quotes from the reply (passed through the same grounding validator), keep revision versions in session/brief state, show a clear diff of what changed, and flag newly introduced scope.
