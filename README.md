@@ -46,12 +46,11 @@ npm run dev
    - Frontend: `http://localhost:5173` (proxies `/api/*` to `http://127.0.0.1:8787`)
    - Backend API: `http://127.0.0.1:8787/api/health`
 
-## Testing & Verification Commands
+## Build & Preview Commands
 ```bash
-npm test          # Vitest unit, 14-fixture extractor, validator, and Supertest backend tests
-npm run smoke     # Boots Express server and probes health, extract, and briefs endpoints
 npm run build     # Builds production static bundle into dist/
-npm run test:e2e  # Playwright end-to-end tests against the built dist/ bundle
+npm start         # Runs Express server serving dist/ and /api/*
+npm run preview   # Previews the built frontend locally
 ```
 
 ## Deployment
@@ -68,5 +67,5 @@ See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Doc
 - **AI Assist requires a server key**: When neither `GEMINI_API_KEY` nor `OPENAI_API_KEY` is set on the server, `/api/extract` returns `503` and the UI disables AI Assist cleanly.
 
 ## Disclosure of AI Tools Used
-- **Antigravity AI coding assistant**: Used to design and build the React/Vite/Tailwind frontend, Express backend, PostgreSQL schema/migrations, automated tests (Vitest, Supertest, Playwright), and deployment/documentation files. All tests and builds were executed and verified locally.
+- **Antigravity AI coding assistant**: Used to design and build the React/Vite/Tailwind frontend, Express backend, PostgreSQL schema/migrations, and deployment/documentation files.
 - **Optional Runtime AI Layer**: Supports Gemini or OpenAI strictly server-side (`server/aiService.js`), off by default and gated behind explicit user consent and the local substring validator.

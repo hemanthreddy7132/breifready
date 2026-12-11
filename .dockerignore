@@ -4,7 +4,3 @@ dist/
 .env.*
 !.env.example
 .git/
-e2e/
-tests/
-playwright-report/
-test-results/

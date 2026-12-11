@@ -3,7 +3,7 @@
 This document logs autonomous decisions made during the build so judges and maintainers can see the reasoning behind every trade-off.
 
 ## 1. Language & Dependency Minimalism
-- **Decision**: Use plain modern JavaScript (ESM + React 19 + Vite + Tailwind CSS v4 + Vitest + Playwright) for the SPA, paired with minimal, battle-tested Express middleware (`express`, `helmet`, `cors`, `express-rate-limit`, `pg`, `dotenv`) for the additive backend.
+- **Decision**: Use plain modern JavaScript (ESM + React 19 + Vite + Tailwind CSS v4) for the SPA, paired with minimal, battle-tested Express middleware (`express`, `helmet`, `cors`, `express-rate-limit`, `pg`, `dotenv`) for the additive backend.
 - **Reason**: Keeps licensing crystal-clear, static build fast and small, and every security/validation layer easy to audit.
 
 ## 2. Deterministic Rule Engine vs. Unbounded Regex

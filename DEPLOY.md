@@ -45,16 +45,12 @@ BriefReady builds into a single Node/Express service where `server/index.js` ser
    - On boot, `server/index.js` validates `DATABASE_URL` and `ALLOWED_ORIGINS`/`RENDER_EXTERNAL_URL`, applies `server/migrations/001_create_briefs.sql` automatically, and listens on `0.0.0.0:$PORT`.
    - Note: Never commit `.env` or put API keys in `VITE_*` variables.
 
-### Step C — Post-Deploy Smoke Verification
-Once Render finishes deploying, run from your local terminal against the live URL:
-```bash
-node scripts/post-deploy-smoke.mjs https://your-service.onrender.com
-```
-This verifies:
-- `GET /` returns `200` (SPA HTML)
-- `GET /api/health` returns `200` with live database and AI probe status
-- `POST /api/extract` succeeds (`200` if AI is available, `503` if unconfigured)
-- `POST` → `GET` → `DELETE` → `GET (404)` `/api/briefs` round-trip works against Render PostgreSQL
+### Step C — Post-Deploy Verification
+Once Render finishes deploying, verify the live endpoints:
+- `GET https://your-service.onrender.com/` returns `200` (SPA HTML)
+- `GET https://your-service.onrender.com/api/health` returns `200` with live database and AI status
+- `POST /api/extract` returns `200` when AI is available (`503` if unconfigured)
+- `POST` → `GET` → `DELETE` `/api/briefs` round-trip works against Render PostgreSQL
 
 ---
 
