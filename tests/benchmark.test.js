@@ -8,7 +8,7 @@ const FLOORS = {
   tuning: {
     decisionAccuracy: 0.983, // 472/480 = 98.3% (baseline 87.9%)
     confirmedPrecision: 1, // 153/153 = 100% (baseline 85.3%)
-    decisionF1: 0.971, // 97.1% (baseline 75.9%)
+    decisionF1: 0.9705, // 0.97059 = 97.1% (baseline 75.9%)
     maxAssumptionErrors: 0, // baseline 17
   },
   // Held-out floors stay at the recorded pre-Stage-1 baseline (baseline-v1.1.json) while tuning
