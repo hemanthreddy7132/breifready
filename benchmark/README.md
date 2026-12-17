@@ -65,7 +65,8 @@ needed") and Revisions ("no revisions"). Tuned on the tuning split only.
 Held-out decision F1 (79.4%) is still below its 80% target; recall is the weak side (about 68–70%):
 Users & roles, feature vocabulary, apps named only as "app", and `Rs.`/lakh budgets are still missed.
 
-**Known conflict, not hidden:** an existing regression test requires
-"Target budget around 3k USD." to stay Confirmed, while LABELLING.md general rule 2 treats
-"around" as hedged. The test was kept, so budget is exempt from the bare-approximator rule and
-`web-03` ("Budget around $800") is counted as a false Confirmed in the tuning split.
+**Rule change (17 Dec 2026):** an older regression test required "Target budget around 3k USD." to
+stay Confirmed, which conflicted with LABELLING.md general rule 2. The labelling rule won: approximate
+budgets are now Unclear like approximate counts, and that test's expectation was changed in its own
+commit (see DECISIONS.md section 8). With this, tuning is 91.3% accuracy / 98.2% Confirmed precision /
+0 assumption errors.

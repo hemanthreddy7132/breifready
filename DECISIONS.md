@@ -32,3 +32,8 @@ This document logs autonomous decisions made during the build so judges and main
 - **Decision**: Keep Vitest 3 for now; do not run `npm audit fix --force` (it upgrades to Vitest 4, a breaking major).
 - **Reason**: These packages run only on a developer machine while tests run; they are never installed in the production image (`Dockerfile` uses `npm ci --omit=dev`) or served to users. Upgrading the test runner mid-round risks breaking the 41 restored tests for no user-facing gain.
 - **Follow-up**: Upgrade to Vitest 4 after the final round and re-run the full suite. This note will move to `TESTING.md` when that file is created.
+
+## 8. Approximate Budgets Are Unclear (rule change, 17 Dec 2026)
+- **Decision**: A budget softened by "around", "about", "roughly" or "approx." (e.g. "around 3k USD") is **Unclear**, not Confirmed. It is shown with its quote and the client is asked to confirm the figure, exactly like an approximate page count ("around 8-10 pages").
+- **Why**: Consistency. Approximate counts were already Unclear, and the benchmark labelling rules (`benchmark/LABELLING.md`, general rule 2) treat every approximated value as hedged. Budgets were the one exception, kept only because an older regression test expected "Target budget around 3k USD." to be Confirmed.
+- **Test change**: That test's expectation was changed from Confirmed to Unclear in its own commit. This is a deliberate rule change, **not a loosened test**: the test is stricter now (it also checks the Unclear item and its exact quote), and the exact-figure variants ("3k USD", "$3k", "₹50k") must still be Confirmed.

@@ -129,12 +129,18 @@ describe('BriefReady Extractor & Brief Builder (14 Sample Fixtures)', () => {
     expect(domDec.quote).toContain('app.test.io');
 
     // 3. Budget variants: 3k USD, $3k, ₹50k
-    for (const budgetText of ['Target budget around 3k USD.', 'Budget is $3k.', 'Budget: ₹50k.']) {
+    for (const budgetText of ['Target budget 3k USD.', 'Budget is $3k.', 'Budget: ₹50k.']) {
       const bRes = analyzeRequest(budgetText);
       const bDec = bRes.decisions.find((d) => d.key === 'budget');
       expect(bDec.status).toBe('Confirmed');
       expect(bDec.quote).toBeTruthy();
     }
+    // An approximate budget is Unclear, like an approximate page count (DECISIONS.md section 8).
+    const approxBudget = analyzeRequest('Target budget around 3k USD.');
+    expect(approxBudget.decisions.find((d) => d.key === 'budget').status).toBe('Missing');
+    expect(
+      approxBudget.items.some((i) => i.label === 'Unclear' && i.decisionKey === 'budget' && i.quote === 'around 3k USD')
+    ).toBe(true);
 
     // 4. Deliverables: WordPress site, SaaS portal, redesign
     for (const delivText of ['Build a WordPress site.', 'Build a SaaS portal.', 'We need a redesign.']) {

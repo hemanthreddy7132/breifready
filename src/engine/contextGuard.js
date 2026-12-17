@@ -85,10 +85,9 @@ export function checkMatchContext(text, start, end, decisionKey) {
 
   const hedgeBefore = before.match(HEDGE_WORDS);
   if (hedgeBefore) return { ok: false, reason: 'hedged', cueStart: sStart + hedgeBefore.index };
-  // Budget is exempt from the bare approximator rule: an existing regression test
-  // (tests/extractor.test.js, "Target budget around 3k USD.") requires it to stay Confirmed.
-  // This conflicts with LABELLING.md general rule 2; the conflict is reported, not hidden.
-  const approx = decisionKey === 'budget' ? null : before.match(APPROX_BEFORE);
+  // Approximators ("around", "about", "approx.") hedge every value, budgets included
+  // (LABELLING.md general rule 2; DECISIONS.md section 8).
+  const approx = before.match(APPROX_BEFORE);
   if (approx && approx[0].trim()) return { ok: false, reason: 'hedged', cueStart: sStart + approx.index };
   if (HEDGE_WORDS.test(inside) || HEDGE_WORDS.test(after)) return { ok: false, reason: 'hedged', cueStart: start };
 
