@@ -98,6 +98,33 @@ test('users/roles is asked only when the deliverable suggests logins or accounts
   assert.ok(loginFeature.some((x) => x.decisionKey === 'usersRoles'), 'login feature should ask about roles');
 });
 
+test('"fast" merges into the deadline question and asks about both launch date and page-load speed', () => {
+  const q = questionsFor('We need a fast website for our bakery.');
+  const deadline = q.filter((x) => x.decisionKey === 'deadline');
+  assert.equal(deadline.length, 1);
+  assert.deepEqual(deadline[0].quotes, ['fast']);
+  assert.match(deadline[0].question, /launch date/i);
+  assert.match(deadline[0].question, /page-load speed/i);
+  assert.match(formatQuestionsAsText(q), /\[re: "fast"\]/);
+  assertOnePerDecision(q, 'fast website');
+
+  // With a confirmed deadline, "fast" still gets one question covering both meanings.
+  const dated = questionsFor('We need a fast website by June 15, 2027.');
+  const datedDeadline = dated.filter((x) => x.decisionKey === 'deadline');
+  assert.equal(datedDeadline.length, 1);
+  assert.match(datedDeadline[0].question, /launch date/i);
+  assert.match(datedDeadline[0].question, /page-speed/i);
+});
+
+test('"user-friendly", "intuitive" and "easy to use" merge into the single design question', () => {
+  const q = questionsFor('We need a modern website that is user-friendly, intuitive and easy to use.');
+  const design = q.filter((x) => x.decisionKey === 'designStyle');
+  assert.equal(design.length, 1);
+  assert.deepEqual(design[0].quotes, ['modern', 'user-friendly', 'intuitive', 'easy to use']);
+  assert.ok(!q.some((x) => x.decisionKey === 'usersRoles'), 'usability words must not create a users/roles question');
+  assertOnePerDecision(q, 'usability words');
+});
+
 test('the fully settled sample still has no questions', () => {
   const full = SAMPLE_REQUESTS.find((s) => s.id === 'sample-complete').text;
   assert.deepEqual(questionsFor(full), []);

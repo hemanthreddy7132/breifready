@@ -1,3 +1,9 @@
+import { VAGUE_TERMS } from '../data/vagueWords.js';
+
+// Vague items carry ids like "vague-fast-3"; map them back to their rule.
+const vagueRuleForItem = (item) =>
+  VAGUE_TERMS.find((rule) => String(item.id || '').startsWith(`${rule.id}-`)) || null;
+
 const PRIORITY_RANK = {
   blocking: 0,
   high: 1,
@@ -87,7 +93,12 @@ export function buildClientQuestions(validatedItems, decisions) {
     if (dec.key === 'usersRoles' && !askUsersRoles) return;
 
     const quotes = vague.map((v) => v.quote);
-    const ask = isMissing ? dec.missingQuestion : vague[0].question;
+    let ask = isMissing ? dec.missingQuestion : vague[0].question;
+    if (isMissing) {
+      // Words with a second meaning (e.g. "fast" = launch date AND page-load speed) add a follow-up.
+      const followUps = [...new Set(vague.map((v) => vagueRuleForItem(v)?.mergedFollowUp).filter(Boolean))];
+      if (followUps.length > 0) ask = `${ask} ${followUps.join(' ')}`;
+    }
     const question = quotes.length > 0 ? `You mentioned ${quoteList(quotes)}. ${ask}` : ask;
 
     questions.push({
