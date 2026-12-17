@@ -2,18 +2,25 @@
  * Extractor accuracy benchmark. Scores src/engine/extractor.js against benchmark/dataset.json
  * using the rules in benchmark/LABELLING.md.
  *
+ * Primary decision metric: ACCURACY = correct status over all request x decision labels
+ * (the Round 2 submission promised 80% accuracy on decision detection). F1, precision and
+ * recall are secondary.
+ *
  * Usage:
- *   node benchmark/run.mjs                 # print report
- *   node benchmark/run.mjs --errors        # also list every error
- *   node benchmark/run.mjs --json out.json # write metrics as JSON
+ *   node benchmark/run.mjs                   # tuning report + held-out headline numbers only
+ *   node benchmark/run.mjs --errors          # also list TUNING errors
+ *   node benchmark/run.mjs --final [--errors]# full held-out report (final run only)
+ *   node benchmark/run.mjs --json out.json   # write metrics as JSON (held-out headline only unless --final)
  */
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { analyzeRequest } from '../src/engine/extractor.js';
 import { FIXED_DECISIONS } from '../src/data/decisionList.js';
 import { loadDataset } from './check-dataset.mjs';
 
 const KEYS = FIXED_DECISIONS.map((d) => d.key);
-export const TARGETS = { confirmedPrecision: 0.9, decisionF1: 0.8 };
+export const TARGETS = { decisionAccuracy: 0.8, confirmedPrecision: 0.9, decisionF1: 0.8 };
+export const SPLITS = ['tuning', 'heldout'];
 
 function spans(text, quote) {
   const out = [];
@@ -39,7 +46,29 @@ export function overlapsAny(text, a, golds) {
 const ratio = (n, d) => (d === 0 ? null : n / d);
 const f1 = (p, r) => (p == null || r == null || p + r === 0 ? null : (2 * p * r) / (p + r));
 
-export function runBenchmark(dataset = loadDataset()) {
+/** Scores one split ('tuning' | 'heldout') or, with split = null, every request. */
+export function runBenchmark(dataset = loadDataset(), { split = null } = {}) {
+  const requests = split ? dataset.requests.filter((r) => r.split === split) : dataset.requests;
+  return scoreRequests({ ...dataset, requests }, split || 'all');
+}
+
+/** Headline numbers only — safe to show for the held-out split before the final run. */
+export function headline(result) {
+  return {
+    split: result.split,
+    datasetVersion: result.datasetVersion,
+    requests: result.requests,
+    decisionAccuracy: result.decision.accuracy,
+    alwaysMissingAccuracy: result.decision.alwaysMissingAccuracy,
+    decisionF1: result.decision.f1,
+    decisionPrecision: result.decision.precision,
+    decisionRecall: result.decision.recall,
+    confirmedPrecision: result.confirmedItems.precision,
+    assumptionErrors: result.confirmedItems.assumptionErrors,
+  };
+}
+
+function scoreRequests(dataset, splitName) {
   const perKey = Object.fromEntries(KEYS.map((k) => [k, { tp: 0, fp: 0, fn: 0, tn: 0 }]));
   const items = { correct: 0, total: 0, assumptionErrors: 0 };
   const errors = [];
@@ -107,12 +136,15 @@ export function runBenchmark(dataset = loadDataset()) {
   const precision = ratio(total.tp, total.tp + total.fp);
   const recall = ratio(total.tp, total.tp + total.fn);
   const cells = dataset.requests.length * 12;
+  const goldMissing = dataset.requests.reduce((n, r) => n + (12 - Object.keys(r.confirmed).length), 0);
 
   return {
+    split: splitName,
     datasetVersion: dataset.version,
     requests: dataset.requests.length,
     decision: {
       accuracy: ratio(total.tp + total.tn, cells),
+      alwaysMissingAccuracy: ratio(goldMissing, cells),
       precision,
       recall,
       f1: f1(precision, recall),
@@ -139,41 +171,59 @@ const pct = (x) => (x == null ? '  n/a' : `${(x * 100).toFixed(1).padStart(5)}%`
 export function formatReport(r, { showErrors = false } = {}) {
   const lines = [];
   const meets = (v, t) => (v != null && v >= t ? 'MET' : 'NOT MET');
-  lines.push(`BriefReady extractor benchmark — dataset v${r.datasetVersion}, ${r.requests} requests`);
+  lines.push(`[${r.split}] dataset v${r.datasetVersion}, ${r.requests} requests`);
+  lines.push(`  Decision ACCURACY (primary): ${pct(r.decision.accuracy)}  (${r.decision.tp + r.decision.tn}/${r.requests * 12} labels; target ${pct(TARGETS.decisionAccuracy)} -> ${meets(r.decision.accuracy, TARGETS.decisionAccuracy)})`);
+  lines.push(`  (an extractor that always answers Missing would score ${pct(r.decision.alwaysMissingAccuracy)})`);
+  lines.push(`  Confirmed-item precision   : ${pct(r.confirmedItems.precision)}  (${r.confirmedItems.correct}/${r.confirmedItems.total}; target ${pct(TARGETS.confirmedPrecision)} -> ${meets(r.confirmedItems.precision, TARGETS.confirmedPrecision)})`);
+  lines.push(`  Assumption errors          : ${r.confirmedItems.assumptionErrors} Confirmed item(s) overlapping negated/hedged/question phrases`);
+  lines.push(`  Secondary: decision F1 ${pct(r.decision.f1)} (target ${pct(TARGETS.decisionF1)} -> ${meets(r.decision.f1, TARGETS.decisionF1)}), precision ${pct(r.decision.precision)}, recall ${pct(r.decision.recall)}`);
+  lines.push(`  Cells: TP ${r.decision.tp}  FP ${r.decision.fp}  FN ${r.decision.fn}  TN ${r.decision.tn}`);
   lines.push('');
-  lines.push(`Confirmed-item precision : ${pct(r.confirmedItems.precision)}  (${r.confirmedItems.correct}/${r.confirmedItems.total}; target ${pct(TARGETS.confirmedPrecision)} -> ${meets(r.confirmedItems.precision, TARGETS.confirmedPrecision)})`);
-  lines.push(`  of which assumptions   : ${r.confirmedItems.assumptionErrors} Confirmed item(s) overlapping negated/hedged/question phrases`);
-  lines.push(`12-decision F1           : ${pct(r.decision.f1)}  (target ${pct(TARGETS.decisionF1)} -> ${meets(r.decision.f1, TARGETS.decisionF1)})`);
-  lines.push(`12-decision precision    : ${pct(r.decision.precision)}   recall ${pct(r.decision.recall)}   accuracy ${pct(r.decision.accuracy)}`);
-  lines.push(`Cells                    : TP ${r.decision.tp}  FP ${r.decision.fp}  FN ${r.decision.fn}  TN ${r.decision.tn}`);
-  lines.push('');
-  lines.push('Per decision            precision  recall     F1     TP  FP  FN');
+  lines.push('  Per decision            accuracy  precision  recall     F1     TP  FP  FN');
   for (const [k, c] of Object.entries(r.perDecision)) {
-    lines.push(`  ${k.padEnd(20)} ${pct(c.precision)}  ${pct(c.recall)}  ${pct(c.f1)}  ${String(c.tp).padStart(3)} ${String(c.fp).padStart(3)} ${String(c.fn).padStart(3)}`);
+    const acc = (c.tp + c.tn) / r.requests;
+    lines.push(`    ${k.padEnd(20)} ${pct(acc)}   ${pct(c.precision)}  ${pct(c.recall)}  ${pct(c.f1)}  ${String(c.tp).padStart(3)} ${String(c.fp).padStart(3)} ${String(c.fn).padStart(3)}`);
   }
   lines.push('');
-  lines.push('Per tag (cell accuracy)');
+  lines.push('  Per tag (decision accuracy)');
   for (const [t, v] of Object.entries(r.perTag).sort((a, b) => a[1].accuracy - b[1].accuracy)) {
-    lines.push(`  ${t.padEnd(20)} ${pct(v.accuracy)}  (${v.requests} requests)`);
+    lines.push(`    ${t.padEnd(20)} ${pct(v.accuracy)}  (${v.requests} requests)`);
   }
   const byType = r.errors.reduce((m, e) => ((m[e.type] = (m[e.type] || 0) + 1), m), {});
-  lines.push('');
-  lines.push(`Errors by type: ${JSON.stringify(byType)}`);
+  lines.push(`  Errors by type: ${JSON.stringify(byType)}`);
   if (showErrors) {
     lines.push('');
     for (const e of r.errors) {
-      lines.push(`  [${e.id}] ${e.decision} ${e.type}: predicted "${e.predicted}" gold ${JSON.stringify(e.gold)}`);
+      lines.push(`    [${e.id}] ${e.decision} ${e.type}: predicted "${e.predicted}" gold ${JSON.stringify(e.gold)}`);
     }
   }
   return lines.join('\n');
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || import.meta.url.endsWith(process.argv[1]?.replace(/\\/g, '/') || '\0')) {
-  const result = runBenchmark();
-  console.log(formatReport(result, { showErrors: process.argv.includes('--errors') }));
+export function formatHeadline(h) {
+  const meets = (v, t) => (v != null && v >= t ? 'MET' : 'NOT MET');
+  return [
+    `[${h.split}] dataset v${h.datasetVersion}, ${h.requests} requests — headline only (failures hidden until the final run)`,
+    `  Decision ACCURACY (primary): ${pct(h.decisionAccuracy)}  (target ${pct(TARGETS.decisionAccuracy)} -> ${meets(h.decisionAccuracy, TARGETS.decisionAccuracy)})`,
+    `  (an extractor that always answers Missing would score ${pct(h.alwaysMissingAccuracy)})`,
+    `  Confirmed-item precision   : ${pct(h.confirmedPrecision)}  (target ${pct(TARGETS.confirmedPrecision)} -> ${meets(h.confirmedPrecision, TARGETS.confirmedPrecision)})`,
+    `  Assumption errors          : ${h.assumptionErrors}`,
+    `  Secondary: decision F1 ${pct(h.decisionF1)}, precision ${pct(h.decisionPrecision)}, recall ${pct(h.decisionRecall)}`,
+  ].join('\n');
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const final = process.argv.includes('--final');
+  const showErrors = process.argv.includes('--errors');
+  const tuning = runBenchmark(undefined, { split: 'tuning' });
+  const heldout = runBenchmark(undefined, { split: 'heldout' });
+  console.log(formatReport(tuning, { showErrors }));
+  console.log('');
+  console.log(final ? formatReport(heldout, { showErrors }) : formatHeadline(headline(heldout)));
   const jsonIdx = process.argv.indexOf('--json');
   if (jsonIdx !== -1 && process.argv[jsonIdx + 1]) {
-    writeFileSync(process.argv[jsonIdx + 1], `${JSON.stringify(result, null, 2)}\n`);
+    const out = { tuning, heldout: final ? heldout : headline(heldout) };
+    writeFileSync(process.argv[jsonIdx + 1], `${JSON.stringify(out, null, 2)}\n`);
     console.log(`\nWrote ${process.argv[jsonIdx + 1]}`);
   }
 }

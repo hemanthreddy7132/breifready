@@ -1,0 +1,919 @@
+{
+  "tuning": {
+    "split": "tuning",
+    "datasetVersion": "1.1.0",
+    "requests": 40,
+    "decision": {
+      "accuracy": 0.8791666666666667,
+      "alwaysMissingAccuracy": 0.7083333333333334,
+      "precision": 0.8495575221238938,
+      "recall": 0.6857142857142857,
+      "f1": 0.758893280632411,
+      "tp": 96,
+      "fp": 17,
+      "fn": 44,
+      "tn": 326
+    },
+    "confirmedItems": {
+      "correct": 110,
+      "total": 129,
+      "assumptionErrors": 17,
+      "precision": 0.8527131782945736
+    },
+    "perDecision": {
+      "deliverable": {
+        "tp": 27,
+        "fp": 2,
+        "fn": 8,
+        "tn": 4,
+        "precision": 0.9310344827586207,
+        "recall": 0.7714285714285715,
+        "f1": 0.8437500000000001
+      },
+      "platform": {
+        "tp": 10,
+        "fp": 3,
+        "fn": 3,
+        "tn": 25,
+        "precision": 0.7692307692307693,
+        "recall": 0.7692307692307693,
+        "f1": 0.7692307692307693
+      },
+      "pageCount": {
+        "tp": 6,
+        "fp": 1,
+        "fn": 1,
+        "tn": 32,
+        "precision": 0.8571428571428571,
+        "recall": 0.8571428571428571,
+        "f1": 0.8571428571428571
+      },
+      "featureList": {
+        "tp": 9,
+        "fp": 2,
+        "fn": 12,
+        "tn": 18,
+        "precision": 0.8181818181818182,
+        "recall": 0.42857142857142855,
+        "f1": 0.5625
+      },
+      "deadline": {
+        "tp": 9,
+        "fp": 2,
+        "fn": 0,
+        "tn": 29,
+        "precision": 0.8181818181818182,
+        "recall": 1,
+        "f1": 0.9
+      },
+      "budget": {
+        "tp": 8,
+        "fp": 3,
+        "fn": 3,
+        "tn": 26,
+        "precision": 0.7272727272727273,
+        "recall": 0.7272727272727273,
+        "f1": 0.7272727272727273
+      },
+      "contentSupply": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 5,
+        "tn": 31,
+        "precision": 1,
+        "recall": 0.4444444444444444,
+        "f1": 0.6153846153846153
+      },
+      "designStyle": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "tn": 36,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "hostingDomain": {
+        "tp": 6,
+        "fp": 3,
+        "fn": 0,
+        "tn": 31,
+        "precision": 0.6666666666666666,
+        "recall": 1,
+        "f1": 0.8
+      },
+      "usersRoles": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 12,
+        "tn": 25,
+        "precision": 1,
+        "recall": 0.2,
+        "f1": 0.33333333333333337
+      },
+      "definitionOfDone": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "tn": 35,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "revisions": {
+        "tp": 5,
+        "fp": 1,
+        "fn": 0,
+        "tn": 34,
+        "precision": 0.8333333333333334,
+        "recall": 1,
+        "f1": 0.9090909090909091
+      }
+    },
+    "perTag": {
+      "website": {
+        "requests": 5,
+        "cells": 60,
+        "correct": 56,
+        "accuracy": 0.9333333333333333
+      },
+      "vague": {
+        "requests": 4,
+        "cells": 48,
+        "correct": 46,
+        "accuracy": 0.9583333333333334
+      },
+      "sample": {
+        "requests": 3,
+        "cells": 36,
+        "correct": 36,
+        "accuracy": 1
+      },
+      "tentative": {
+        "requests": 8,
+        "cells": 96,
+        "correct": 83,
+        "accuracy": 0.8645833333333334
+      },
+      "dates": {
+        "requests": 4,
+        "cells": 48,
+        "correct": 41,
+        "accuracy": 0.8541666666666666
+      },
+      "store": {
+        "requests": 5,
+        "cells": 60,
+        "correct": 52,
+        "accuracy": 0.8666666666666667
+      },
+      "store-vs-payment": {
+        "requests": 1,
+        "cells": 12,
+        "correct": 10,
+        "accuracy": 0.8333333333333334
+      },
+      "open-ended": {
+        "requests": 3,
+        "cells": 36,
+        "correct": 31,
+        "accuracy": 0.8611111111111112
+      },
+      "currency": {
+        "requests": 8,
+        "cells": 96,
+        "correct": 85,
+        "accuracy": 0.8854166666666666
+      },
+      "payment": {
+        "requests": 3,
+        "cells": 36,
+        "correct": 35,
+        "accuracy": 0.9722222222222222
+      },
+      "definition-of-done": {
+        "requests": 2,
+        "cells": 24,
+        "correct": 21,
+        "accuracy": 0.875
+      },
+      "mobile": {
+        "requests": 4,
+        "cells": 48,
+        "correct": 39,
+        "accuracy": 0.8125
+      },
+      "broken-english": {
+        "requests": 3,
+        "cells": 36,
+        "correct": 26,
+        "accuracy": 0.7222222222222222
+      },
+      "dashboard": {
+        "requests": 4,
+        "cells": 48,
+        "correct": 43,
+        "accuracy": 0.8958333333333334
+      },
+      "complete": {
+        "requests": 3,
+        "cells": 36,
+        "correct": 35,
+        "accuracy": 0.9722222222222222
+      },
+      "negation": {
+        "requests": 4,
+        "cells": 48,
+        "correct": 42,
+        "accuracy": 0.875
+      },
+      "question": {
+        "requests": 3,
+        "cells": 36,
+        "correct": 32,
+        "accuracy": 0.8888888888888888
+      },
+      "responsibilities": {
+        "requests": 1,
+        "cells": 12,
+        "correct": 11,
+        "accuracy": 0.9166666666666666
+      },
+      "api": {
+        "requests": 1,
+        "cells": 12,
+        "correct": 10,
+        "accuracy": 0.8333333333333334
+      }
+    },
+    "errors": [
+      {
+        "id": "web-03",
+        "decision": "budget",
+        "type": "false-confirmed",
+        "predicted": "$800",
+        "gold": []
+      },
+      {
+        "id": "web-03",
+        "decision": "budget",
+        "type": "item-assumption",
+        "predicted": "$800",
+        "gold": []
+      },
+      {
+        "id": "web-06",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "donate button"
+        ]
+      },
+      {
+        "id": "web-06",
+        "decision": "contentSupply",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Our volunteers will write the content"
+        ]
+      },
+      {
+        "id": "store-03",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "size filters",
+          "wishlist"
+        ]
+      },
+      {
+        "id": "store-03",
+        "decision": "contentSupply",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Our photographer will supply product images",
+          "we will write descriptions"
+        ]
+      },
+      {
+        "id": "store-04",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "payment gateway",
+          "wallet balance",
+          "accounts to see orders",
+          "manage inventory"
+        ]
+      },
+      {
+        "id": "store-04",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Customers need accounts",
+          "Admin should manage inventory"
+        ]
+      },
+      {
+        "id": "store-06",
+        "decision": "deliverable",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "store for our coffee beans"
+        ]
+      },
+      {
+        "id": "store-07",
+        "decision": "budget",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Rs. 3,00,000"
+        ]
+      },
+      {
+        "id": "store-07",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Farmers and buyers will have separate accounts"
+        ]
+      },
+      {
+        "id": "pay-05",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Clients deposit",
+          "freelancers get paid"
+        ]
+      },
+      {
+        "id": "mob-02",
+        "decision": "deliverable",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Fitness tracking app"
+        ]
+      },
+      {
+        "id": "mob-02",
+        "decision": "platform",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "iPhone only"
+        ]
+      },
+      {
+        "id": "mob-05",
+        "decision": "deliverable",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "App for our restaurant"
+        ]
+      },
+      {
+        "id": "mob-05",
+        "decision": "platform",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "on both stores"
+        ]
+      },
+      {
+        "id": "mob-05",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Menu",
+          "table reservations",
+          "loyalty points"
+        ]
+      },
+      {
+        "id": "mob-05",
+        "decision": "contentSupply",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "We'll send the menu and photos"
+        ]
+      },
+      {
+        "id": "mob-06",
+        "decision": "deliverable",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "app for my shop"
+        ]
+      },
+      {
+        "id": "mob-06",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "order food",
+          "pay",
+          "admin see order"
+        ]
+      },
+      {
+        "id": "mob-06",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "customer can order food and pay",
+          "admin see order"
+        ]
+      },
+      {
+        "id": "dash-02",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "track warehouse stock"
+        ]
+      },
+      {
+        "id": "dash-02",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Managers and staff need different permissions"
+        ]
+      },
+      {
+        "id": "dash-03",
+        "decision": "featureList",
+        "type": "wrong-evidence",
+        "predicted": "Admin panel",
+        "gold": [
+          "refund users",
+          "reset passwords"
+        ]
+      },
+      {
+        "id": "dash-03",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "support can refund users"
+        ]
+      },
+      {
+        "id": "dash-03",
+        "decision": "feature",
+        "type": "item-unsupported",
+        "predicted": "Admin panel",
+        "gold": [
+          "refund users",
+          "reset passwords"
+        ]
+      },
+      {
+        "id": "dash-04",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Viewer and editor roles"
+        ]
+      },
+      {
+        "id": "neg-03",
+        "decision": "hostingDomain",
+        "type": "false-confirmed",
+        "predicted": "We have no idea about hosting or the domain yet",
+        "gold": []
+      },
+      {
+        "id": "neg-03",
+        "decision": "hostingDomain",
+        "type": "item-assumption",
+        "predicted": "We have no idea about hosting or the domain yet",
+        "gold": []
+      },
+      {
+        "id": "neg-05",
+        "decision": "deliverable",
+        "type": "wrong-evidence",
+        "predicted": "admin panel",
+        "gold": [
+          "dashboard"
+        ]
+      },
+      {
+        "id": "neg-05",
+        "decision": "featureList",
+        "type": "false-confirmed",
+        "predicted": "admin panel",
+        "gold": []
+      },
+      {
+        "id": "neg-05",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "the dashboard is read-only for everyone"
+        ]
+      },
+      {
+        "id": "neg-05",
+        "decision": "deliverable",
+        "type": "item-assumption",
+        "predicted": "admin panel",
+        "gold": [
+          "dashboard"
+        ]
+      },
+      {
+        "id": "neg-05",
+        "decision": "feature",
+        "type": "item-assumption",
+        "predicted": "admin panel",
+        "gold": []
+      },
+      {
+        "id": "neg-06",
+        "decision": "deliverable",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "custom Next.js store"
+        ]
+      },
+      {
+        "id": "neg-06",
+        "decision": "platform",
+        "type": "wrong-evidence",
+        "predicted": "Shopify",
+        "gold": [
+          "Next.js"
+        ]
+      },
+      {
+        "id": "neg-06",
+        "decision": "platform",
+        "type": "item-assumption",
+        "predicted": "Shopify",
+        "gold": [
+          "Next.js"
+        ]
+      },
+      {
+        "id": "neg-06",
+        "decision": "feature",
+        "type": "item-assumption",
+        "predicted": "PayPal",
+        "gold": [
+          "Stripe checkout"
+        ]
+      },
+      {
+        "id": "tent-01",
+        "decision": "deadline",
+        "type": "false-confirmed",
+        "predicted": "by March 5, 2027",
+        "gold": []
+      },
+      {
+        "id": "tent-01",
+        "decision": "budget",
+        "type": "false-confirmed",
+        "predicted": "$5k",
+        "gold": []
+      },
+      {
+        "id": "tent-01",
+        "decision": "deadline",
+        "type": "item-assumption",
+        "predicted": "by March 5, 2027",
+        "gold": []
+      },
+      {
+        "id": "tent-01",
+        "decision": "budget",
+        "type": "item-assumption",
+        "predicted": "$5k",
+        "gold": []
+      },
+      {
+        "id": "tent-03",
+        "decision": "revisions",
+        "type": "false-confirmed",
+        "predicted": "2 rounds of revisions",
+        "gold": []
+      },
+      {
+        "id": "tent-03",
+        "decision": "revisions",
+        "type": "item-assumption",
+        "predicted": "2 rounds of revisions",
+        "gold": []
+      },
+      {
+        "id": "tent-04",
+        "decision": "deliverable",
+        "type": "false-confirmed",
+        "predicted": "iOS app",
+        "gold": []
+      },
+      {
+        "id": "tent-04",
+        "decision": "platform",
+        "type": "false-confirmed",
+        "predicted": "iOS",
+        "gold": []
+      },
+      {
+        "id": "tent-04",
+        "decision": "budget",
+        "type": "false-confirmed",
+        "predicted": "$20k",
+        "gold": []
+      },
+      {
+        "id": "tent-04",
+        "decision": "deliverable",
+        "type": "item-assumption",
+        "predicted": "iOS app",
+        "gold": []
+      },
+      {
+        "id": "tent-04",
+        "decision": "platform",
+        "type": "item-assumption",
+        "predicted": "iOS",
+        "gold": []
+      },
+      {
+        "id": "tent-04",
+        "decision": "budget",
+        "type": "item-assumption",
+        "predicted": "$20k",
+        "gold": []
+      },
+      {
+        "id": "tent-05",
+        "decision": "deadline",
+        "type": "false-confirmed",
+        "predicted": "end of May 2027",
+        "gold": []
+      },
+      {
+        "id": "tent-05",
+        "decision": "hostingDomain",
+        "type": "false-confirmed",
+        "predicted": "Hosting will likely be on Netlify",
+        "gold": []
+      },
+      {
+        "id": "tent-05",
+        "decision": "deadline",
+        "type": "item-assumption",
+        "predicted": "end of May 2027",
+        "gold": []
+      },
+      {
+        "id": "tent-05",
+        "decision": "hostingDomain",
+        "type": "item-assumption",
+        "predicted": "Hosting will likely be on Netlify",
+        "gold": []
+      },
+      {
+        "id": "cur-02",
+        "decision": "budget",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Rs. 50,000"
+        ]
+      },
+      {
+        "id": "cur-04",
+        "decision": "deliverable",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "one-page site"
+        ]
+      },
+      {
+        "id": "cur-04",
+        "decision": "pageCount",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "one-page"
+        ]
+      },
+      {
+        "id": "cur-04",
+        "decision": "contentSupply",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Our agency will provide the copy"
+        ]
+      },
+      {
+        "id": "q-02",
+        "decision": "platform",
+        "type": "false-confirmed",
+        "predicted": "Shopify",
+        "gold": []
+      },
+      {
+        "id": "q-02",
+        "decision": "platform",
+        "type": "item-assumption",
+        "predicted": "Shopify",
+        "gold": []
+      },
+      {
+        "id": "q-03",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "class schedules"
+        ]
+      },
+      {
+        "id": "q-03",
+        "decision": "hostingDomain",
+        "type": "false-confirmed",
+        "predicted": "Do you provide hosting?",
+        "gold": []
+      },
+      {
+        "id": "q-03",
+        "decision": "hostingDomain",
+        "type": "item-assumption",
+        "predicted": "Do you provide hosting?",
+        "gold": []
+      },
+      {
+        "id": "full-04",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Customers checkout as guests; one admin account for us"
+        ]
+      },
+      {
+        "id": "full-04",
+        "decision": "feature",
+        "type": "item-unsupported",
+        "predicted": "checkout",
+        "gold": [
+          "shopping cart",
+          "discount codes",
+          "PayPal"
+        ]
+      },
+      {
+        "id": "broken-01",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "student can see timetable"
+        ]
+      },
+      {
+        "id": "broken-01",
+        "decision": "budget",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "15000 rs"
+        ]
+      },
+      {
+        "id": "broken-01",
+        "decision": "contentSupply",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "my nephew give all photo"
+        ]
+      },
+      {
+        "id": "broken-01",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "student can see timetable"
+        ]
+      },
+      {
+        "id": "broken-04",
+        "decision": "pageCount",
+        "type": "false-confirmed",
+        "predicted": "10 pages",
+        "gold": []
+      },
+      {
+        "id": "broken-04",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "admin to update the products"
+        ]
+      },
+      {
+        "id": "broken-04",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "the admin to update the products"
+        ]
+      },
+      {
+        "id": "broken-04",
+        "decision": "pageCount",
+        "type": "item-assumption",
+        "predicted": "10 pages",
+        "gold": []
+      },
+      {
+        "id": "dates-02",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "appointment booking"
+        ]
+      },
+      {
+        "id": "misc-01",
+        "decision": "deliverable",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "site"
+        ]
+      },
+      {
+        "id": "misc-02",
+        "decision": "featureList",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "fetch product prices",
+          "documented with OpenAPI",
+          "authenticate with API keys"
+        ]
+      },
+      {
+        "id": "misc-02",
+        "decision": "usersRoles",
+        "type": "missed",
+        "predicted": "",
+        "gold": [
+          "Partners authenticate with API keys"
+        ]
+      }
+    ]
+  },
+  "heldout": {
+    "split": "heldout",
+    "datasetVersion": "1.1.0",
+    "requests": 22,
+    "decisionAccuracy": 0.8712121212121212,
+    "alwaysMissingAccuracy": 0.7196969696969697,
+    "decisionF1": 0.7482014388489208,
+    "decisionPrecision": 0.8,
+    "decisionRecall": 0.7027027027027027,
+    "confirmedPrecision": 0.7972972972972973,
+    "assumptionErrors": 13
+  }
+}
