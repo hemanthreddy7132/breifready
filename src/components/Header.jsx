@@ -9,6 +9,7 @@ export function Header({
   onRequestToggleAi,
   backendHealth,
   healthChecking,
+  serverWaking = false,
 }) {
   const allVerified =
     validatorStats.failedQuotes === 0 && validatorStats.totalAttemptedQuotes > 0;
@@ -20,6 +21,8 @@ export function Header({
   let backendLabel = 'Backend: Offline (Local mode)';
   if (healthChecking) {
     backendLabel = 'Backend: Checking...';
+  } else if (serverWaking) {
+    backendLabel = 'Backend: Offline — waking up…';
   } else if (backendHealth?.online) {
     const parts = [];
     if (dbAvailable) parts.push('DB');

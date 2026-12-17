@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getClientQuestionnaire, submitQuestionnaireAnswers } from '../api/client.js';
-import { QUESTIONNAIRE_LIMITS } from '../engine/questionnaireLimits.js';
+import { QUESTIONNAIRE_LIMITS, retentionSentence } from '../engine/questionnaireLimits.js';
 import { usePrivatePage } from './privatePage.js';
+import { retryWhileWaking } from '../api/wake.js';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -71,7 +72,7 @@ export default function ClientQuestionnaire({ token }) {
   const load = useCallback(async () => {
     if (!TOKEN_RE.test(token)) return;
     setState('loading');
-    const res = await getClientQuestionnaire(token);
+    const res = await retryWhileWaking(() => getClientQuestionnaire(token), { onWaking: () => setState('waking') });
     if (res.ok) {
       setData(res.data);
       setState('ready');
@@ -84,11 +85,13 @@ export default function ClientQuestionnaire({ token }) {
     load();
   }, [load]);
 
-  if (state === 'loading') {
+  if (state === 'loading' || state === 'waking') {
     return (
       <Shell>
-        <p role="status" className="text-sm text-slate-600 dark:text-slate-400">
-          Loading questions…
+        <p role="status" data-testid={`questionnaire-state-${state}`} className="text-sm text-slate-700 dark:text-slate-300">
+          {state === 'waking'
+            ? 'Waking up the server… this can take up to a minute. The questions will appear by themselves.'
+            : 'Loading questions…'}
         </p>
       </Shell>
     );
@@ -206,8 +209,9 @@ export default function ClientQuestionnaire({ token }) {
         </button>
 
         <p className="mt-5 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400" data-testid="questionnaire-privacy">
-          Privacy: your answers go only to the person who sent you this link. They are kept until that person deletes them, and at
-          most 7 days after the link expires. No account, no cookies, no tracking. You can send answers once.
+          Privacy: your answers go only to the person who sent you this link.{' '}
+          {retentionSentence({ expiresAt: data.expiresAt, retentionDays: data.retentionDays ?? QUESTIONNAIRE_LIMITS.retentionDays, audience: 'client' })}{' '}
+          They can delete them sooner. No account, no cookies, no tracking. You can send answers once.
         </p>
       </form>
     </Shell>

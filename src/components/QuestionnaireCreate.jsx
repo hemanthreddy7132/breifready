@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { createQuestionnaire } from '../api/client.js';
-import { DEFAULT_QUESTIONNAIRE_TITLE, QUESTIONNAIRE_LIMITS as LIMITS } from '../engine/questionnaireLimits.js';
+import { DEFAULT_QUESTIONNAIRE_TITLE, QUESTIONNAIRE_LIMITS as LIMITS, retentionSentence } from '../engine/questionnaireLimits.js';
 
 const btn =
   'rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800';
@@ -96,6 +96,9 @@ export function QuestionnaireCreate({ questions, available, unavailableReason, o
       <div className="mt-4 rounded-lg border border-emerald-300 bg-emerald-50/60 p-4 dark:border-emerald-800 dark:bg-emerald-950/30" data-testid="questionnaire-links">
         <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-100">
           Questionnaire created ({result.count} question{result.count === 1 ? '' : 's'}, link expires {new Date(result.expiresAt).toLocaleString()})
+        </p>
+        <p className="mt-1 text-xs text-emerald-900 dark:text-emerald-100" data-testid="questionnaire-links-retention">
+          {retentionSentence({ expiresAt: result.expiresAt })}
         </p>
         <p className="mt-1 text-xs font-medium text-rose-800 dark:text-rose-200">
           These links are shown only once. BriefReady stores only a fingerprint of them, so copy the owner link somewhere safe now.
@@ -227,7 +230,10 @@ export function QuestionnaireCreate({ questions, available, unavailableReason, o
         </p>
       )}
       <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-        The questions are stored on the server until you delete them or until 7 days after the link expires. Your request text is not sent.
+        <span data-testid="questionnaire-retention" className="font-medium text-slate-700 dark:text-slate-300">
+          {retentionSentence({ expiryDays: expiry })}
+        </span>{' '}
+        You can delete it at any time from the owner link. Your request text is not sent.
       </p>
     </div>
   );

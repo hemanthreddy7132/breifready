@@ -62,7 +62,9 @@ export function RequestInput({
 
       {/* Prominent one-click sample loader */}
       <div
-        className="mt-3 rounded-lg border border-blue-200/80 bg-blue-50/60 p-3 dark:border-blue-900/70 dark:bg-blue-950/25"
+        id="sample-requests"
+        tabIndex={-1}
+        className="mt-3 rounded-lg border border-blue-200/80 bg-blue-50/60 p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-blue-900/70 dark:bg-blue-950/25"
         role="group"
         aria-label="Sample client requests"
       >

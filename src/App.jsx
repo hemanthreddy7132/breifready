@@ -13,8 +13,11 @@ import { VersionHistory } from './components/VersionHistory.jsx';
 import { SAMPLE_REQUESTS } from './data/sampleRequests.js';
 import { SAMPLE_REPLIES } from './data/sampleReplies.js';
 import { matchReply, MAX_REPLY_CHARS } from './engine/replyMatcher.js';
+import { retryWhileWaking } from './api/wake.js';
+import { aiFailureMessage } from './api/aiMessages.js';
 import { IMPORT_HANDOFF_KEY } from './engine/questionnaireReply.js';
 import { QuestionnaireCreate } from './components/QuestionnaireCreate.jsx';
+import { HowItWorks } from './components/HowItWorks.jsx';
 import {
   applyReply,
   createChain,
@@ -78,6 +81,9 @@ export default function App() {
 
   // Backend health status (additive — core runs locally even when offline)
   const [healthChecking, setHealthChecking] = useState(true);
+  // 'idle' | 'waking' (server booting, retrying) | 'gave-up' (not answering after ~2 minutes)
+  const [serverWake, setServerWake] = useState('idle');
+  const [healthAttempt, setHealthAttempt] = useState(0);
   const [backendHealth, setBackendHealth] = useState({
     online: false,
     version: null,
@@ -145,6 +151,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const timers = [];
+    const wakeAbort = new AbortController();
 
     async function loadSavedFromUrl() {
       const params = new URLSearchParams(window.location.search);
@@ -177,12 +184,25 @@ export default function App() {
     }
 
     async function init() {
-      const health = await fetchHealth();
-      if (!active) return;
+      // Free hosting sleeps when idle: keep retrying while it wakes (the core review works meanwhile).
+      const health = await retryWhileWaking(() => fetchHealth(), {
+        signal: wakeAbort.signal,
+        onWaking: () => {
+          if (!active) return;
+          setServerWake('waking');
+          setHealthChecking(false);
+        },
+      });
+      if (!active || !health) return;
       setBackendHealth(health);
       setHealthChecking(false);
+      setServerWake((prev) => {
+        if (health.gaveUp) return 'gave-up';
+        if (prev === 'waking' && health.online) showToast('The server is awake — saving, questionnaires and AI are available');
+        return 'idle';
+      });
 
-      await loadSavedFromUrl();
+      if (healthAttempt === 0) await loadSavedFromUrl(); // a manual "Try again" never reloads over edits
       if (!active) return;
 
       if (health.online && !health.database?.available) {
@@ -208,9 +228,11 @@ export default function App() {
     init();
     return () => {
       active = false;
+      wakeAbort.abort();
       timers.forEach((t) => clearTimeout(t));
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [healthAttempt]);
 
   // Restore an in-progress reply loop from this browser (refresh mid-flow).
   useEffect(() => {
@@ -418,7 +440,8 @@ export default function App() {
     const res = await extractWithAi(rawText);
     setAiLoading(false);
     if (!res.ok) {
-      setAiError(res.error);
+      // One line, and the rule-based review (analysis) is untouched.
+      setAiError(aiFailureMessage(res));
       setAiProposals([]);
       return;
     }
@@ -645,7 +668,7 @@ export default function App() {
     if (!aiAvailable || !aiEnabled || !replyText.trim()) return;
     setReplyAi({ loading: true, error: null, proposals: [] });
     const res = await extractWithAi(replyText);
-    setReplyAi({ loading: false, error: res.ok ? null : res.error, proposals: res.ok ? res.proposals : [] });
+    setReplyAi({ loading: false, error: res.ok ? null : aiFailureMessage(res), proposals: res.ok ? res.proposals : [] });
   };
 
   // Editable field handlers
@@ -727,9 +750,43 @@ export default function App() {
         onRequestToggleAi={handleRequestToggleAi}
         backendHealth={backendHealth}
         healthChecking={healthChecking}
+        serverWaking={serverWake === 'waking'}
       />
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+        {serverWake === 'waking' && (
+          <p
+            role="status"
+            data-testid="server-waking"
+            className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100"
+          >
+            <span className="font-semibold">Waking up the server, the core review already works.</span> Saving,
+            questionnaires and AI switch on by themselves when it is ready (free hosting can take up to a minute).
+          </p>
+        )}
+        {serverWake === 'gave-up' && (
+          <div
+            role="status"
+            data-testid="server-gave-up"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <span>
+              The server is not answering. Everything on this page still works in your browser; saving, questionnaires and
+              AI need the server.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setServerWake('idle');
+                setHealthChecking(true);
+                setHealthAttempt((n) => n + 1);
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+            >
+              Try again
+            </button>
+          </div>
+        )}
         {loadingSavedBrief && (
           <div
             role="status"
@@ -747,6 +804,8 @@ export default function App() {
             Could not load saved brief: {loadingBriefError.replace(/\.+$/, '')}. You can still paste a request below in local mode.
           </div>
         )}
+
+        <HowItWorks />
 
         {/* 1. Paste the request */}
         <RequestInput

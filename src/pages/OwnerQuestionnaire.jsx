@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { deleteQuestionnaire, getOwnerQuestionnaire, reopenQuestionnaire, revokeQuestionnaire } from '../api/client.js';
 import { buildQuestionnaireReply, IMPORT_HANDOFF_KEY } from '../engine/questionnaireReply.js';
 import { usePrivatePage } from './privatePage.js';
+import { retentionSentence } from '../engine/questionnaireLimits.js';
+import { retryWhileWaking } from '../api/wake.js';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 const btn =
@@ -30,7 +32,7 @@ export default function OwnerQuestionnaire({ token }) {
 
   const load = useCallback(async () => {
     if (!TOKEN_RE.test(token)) return;
-    const res = await getOwnerQuestionnaire(token);
+    const res = await retryWhileWaking(() => getOwnerQuestionnaire(token), { onWaking: () => setState('waking') });
     if (res.ok) {
       setData(res.data);
       setState('ready');
@@ -74,8 +76,14 @@ export default function OwnerQuestionnaire({ token }) {
     }
   };
 
-  if (state === 'loading') {
-    return <Frame><p role="status" className="text-sm">Loading…</p></Frame>;
+  if (state === 'loading' || state === 'waking') {
+    return (
+      <Frame>
+        <p role="status" data-testid={`owner-state-${state}`} className="text-sm text-slate-700 dark:text-slate-300">
+          {state === 'waking' ? 'Waking up the server… this can take up to a minute.' : 'Loading…'}
+        </p>
+      </Frame>
+    );
   }
   if (state === 'deleted' || state === 'notfound' || state === 'server-down') {
     const text = {
@@ -115,9 +123,10 @@ export default function OwnerQuestionnaire({ token }) {
           <div><dt className="inline font-medium">Answered: </dt><dd className="inline" data-testid="owner-answered-at">{data.submittedAt ? when(data.submittedAt) : 'not yet'}</dd></div>
           {data.revokedAt && <div><dt className="inline font-medium">Revoked: </dt><dd className="inline">{when(data.revokedAt)}</dd></div>}
         </dl>
-        {data.status === 'expired' && (
-          <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">The client can no longer answer. This page and its answers are deleted {data.retentionDays} days after expiry.</p>
-        )}
+        <p className="mt-2 text-xs text-slate-700 dark:text-slate-300" data-testid="owner-retention">
+          {data.status === 'expired' ? 'The client can no longer answer. ' : ''}
+          {retentionSentence({ expiresAt: data.expiresAt, retentionDays: data.retentionDays })}
+        </p>
 
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" className={btn} onClick={() => { setNotice(''); load(); }} disabled={busy}>Refresh</button>

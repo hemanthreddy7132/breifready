@@ -71,6 +71,10 @@ export async function fetchHealth(options) {
   const res = await apiRequest('/api/health', { timeoutMs: 6000, ...options });
   if (!res.ok || !res.data) {
     return {
+      // ok/code/status let isWakingError() tell "still booting" from "no API here".
+      ok: false,
+      code: res.ok ? 'NOT_AN_API' : res.code,
+      status: res.status,
       online: false,
       version: null,
       database: { available: false, reason: res.error },
@@ -80,6 +84,7 @@ export async function fetchHealth(options) {
     };
   }
   return {
+    ok: true,
     online: true,
     version: res.data.version || '1.0.0',
     database: res.data.database || { available: false },
@@ -110,6 +115,8 @@ export async function extractWithAi(text, options) {
       provider: null,
       error: res.error,
       code: res.code,
+      kind: res.data?.kind || null,
+      status: res.status,
     };
   }
 
