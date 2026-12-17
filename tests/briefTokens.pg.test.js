@@ -59,7 +59,7 @@ describe.skipIf(!TEST_URL)('PostgreSQL: migration 003, hashed saved-brief tokens
     beforeToken = await liveSave('saved before migration 003');
     await runMigrations(pool); // 001, 002, 003
     await runMigrations(pool); // idempotent
-    const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: '', GEMINI_API_KEY: '', ALLOWED_ORIGINS: '', BRIEF_TTL_DAYS: '' });
+    const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: '', GEMINI_API_KEY: '', GROQ_API_KEY: '', ALLOWED_ORIGINS: '', BRIEF_TTL_DAYS: '' });
     ({ app } = createApp({ config, pool, enableLogging: false }));
   });
   afterAll(async () => {

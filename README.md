@@ -37,7 +37,7 @@ You can also **download** steps 4–6 as Markdown or plain text, and **save** a 
 
 ## Run it locally
 
-Requirements: Node.js 20 or newer and npm. PostgreSQL and a Gemini key are optional.
+Requirements: Node.js 20 or newer and npm. PostgreSQL and AI keys (Gemini, Groq) are optional.
 
 PowerShell (Windows):
 
@@ -63,7 +63,7 @@ Open http://localhost:5173. The API runs on http://127.0.0.1:8787 (Vite forwards
 
 **Optional database** (Docker): `docker compose up -d postgres` starts PostgreSQL 16 on port 5432 with the user, password and database that `.env.example` already points to (stop or re-port any other PostgreSQL on 5432 first, or point `DATABASE_URL` at your own server). The server applies every migration in `server/migrations/` at start-up; `npm run migrate` applies them on demand.
 
-**Optional AI**: put a Google AI Studio key in `GEMINI_API_KEY` in `.env` (server only; never in a `VITE_` variable).
+**Optional AI**: put a Google AI Studio key in `GEMINI_API_KEY` and/or a Groq key in `GROQ_API_KEY` in `.env` (server only; never in a `VITE_` variable). `AI_PROVIDERS` sets the order they are tried in. `npm run ai:live` makes one real call to each provider that has a key and prints only the outcome.
 
 ### Environment variables
 
@@ -76,11 +76,15 @@ All are read by the server (`server/config.js`) except `VITE_API_BASE_URL`, whic
 | `ALLOWED_ORIGINS` | localhost ports 5173 and 4173 outside production | Comma-separated CORS allowlist; required in production unless `RENDER_EXTERNAL_URL` is set |
 | `RENDER_EXTERNAL_URL` | set by Render | Added to the allowlist automatically |
 | `DATABASE_URL` | empty | PostgreSQL connection string; enables Save brief and questionnaires |
-| `GEMINI_API_KEY` | empty | Enables optional AI extraction (Gemini is the only provider) |
-| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | `gemini-flash-lite-latest` / `gemini-flash-latest` | Primary model, and the model tried when the primary is busy (empty = no fallback) |
+| `AI_PROVIDERS` | `gemini` | AI providers in the order they are tried (`gemini`, `groq`); a provider without a key is skipped |
+| `GEMINI_API_KEY` | empty | Key for Google Gemini (optional AI extraction) |
+| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | `gemini-flash-lite-latest` / `gemini-flash-latest` | Primary model, and the Gemini model tried when the primary is busy (empty = no fallback model) |
+| `GROQ_API_KEY` / `GROQ_MODEL` | empty / `openai/gpt-oss-120b` | Key and model for Groq |
 | `AI_TIMEOUT_MS` | `8000` | Timeout per AI call |
-| `AI_HEALTH_TTL_MS` | `600000` | How long a successful AI health probe is cached |
-| `AI_DAILY_CAP` | `200` | Global AI calls per UTC day |
+| `AI_PROVIDER_TIMEOUT_MS` | `9000` | Most time one provider gets when another provider follows it |
+| `AI_TOTAL_TIMEOUT_MS` | `19000` | Most time the whole provider chain gets |
+| `AI_HEALTH_TTL_MS` | `600000` | How long a successful AI health probe is cached (per provider; 30 s after a failure) |
+| `AI_DAILY_CAP` | `200` | AI provider calls per UTC day, all providers together (a request that falls back counts each provider it called) |
 | `JSON_BODY_LIMIT` / `MAX_REQUEST_CHARS` | `100kb` / `25000` | Request size limits |
 | `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_GENERAL_MAX` / `RATE_LIMIT_EXTRACT_MAX` | `60000` / `120` / `10` | Per-IP limits for all API calls and for AI extraction |
 | `BRIEF_TTL_DAYS` | `30` | Saved brief lifetime |
@@ -97,18 +101,18 @@ All are read by the server (`server/config.js`) except `VITE_API_BASE_URL`, whic
 Most checks must not see real secrets. Blank them for the session first, because `.env` never overrides a variable that is already set:
 
 ```powershell
-$env:DATABASE_URL=''; $env:GEMINI_API_KEY=''
+$env:DATABASE_URL=''; $env:GEMINI_API_KEY=''; $env:GROQ_API_KEY=''
 ```
 
 ```bash
-export DATABASE_URL= GEMINI_API_KEY=
+export DATABASE_URL= GEMINI_API_KEY= GROQ_API_KEY=
 ```
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (231 tests) and node:test (9 tests): extractor, context guard, validator, benchmark floors, reply loop, questionnaire API on an in-memory store, backend, AI failure handling, export, error screen, cold-start retries, Docker context |
+| `npm test` | Vitest (256 tests) and node:test (9 tests): extractor, context guard, validator, benchmark floors, reply loop, questionnaire API on an in-memory store, backend, AI failure handling, export, error screen, cold-start retries, Docker context |
 | `npm run test:pg` | The questionnaire API, the 30-day brief cleanup and migration 003 (hashed brief tokens) on **real PostgreSQL** (35 tests). Needs `TEST_DATABASE_URL` pointing to a throwaway database; refuses to run if it equals `DATABASE_URL` |
-| `npm run build` then `npm run test:e2e` | Playwright (37 tests) on the built app. First time only: `npx playwright install chromium` |
+| `npm run build` then `npm run test:e2e` | Playwright (39 tests) on the built app. First time only: `npx playwright install chromium` |
 | `npm run benchmark` | Extractor accuracy on the tuning split, plus held-out headline numbers |
 | `npm run smoke` | Starts the server without a database and probes every endpoint |
 | `npm run check:docker` | Fails if the build or the server imports a file the Dockerfile does not copy |
@@ -122,7 +126,7 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 
 1. Create a Neon project and copy its connection string (it includes `sslmode=require`; keep it).
 2. On Render: **New → Web Service**, connect the repository, choose the Docker runtime, health check path `/api/health`.
-3. Environment: `DATABASE_URL` (Neon string), optionally `GEMINI_API_KEY`. `NODE_ENV=production` is set by the Dockerfile; `RENDER_EXTERNAL_URL` is set by Render and allowed by CORS.
+3. Environment: `DATABASE_URL` (Neon string), optionally `GEMINI_API_KEY`, `GROQ_API_KEY` and `AI_PROVIDERS`. `NODE_ENV=production` is set by the Dockerfile; `RENDER_EXTERNAL_URL` is set by Render and allowed by CORS.
 4. **Migrations**: the server applies `server/migrations/*.sql` in order at every start (each statement is `IF NOT EXISTS`, so repeats are harmless). To apply one before a deploy, run it with `psql` against the database (see [DEPLOY.md](DEPLOY.md), section 4).
 5. After the deploy: `npm run smoke:deploy -- https://<your-service>.onrender.com`.
 
@@ -137,7 +141,7 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 - **Tokens:** 32 random bytes. Saved-brief and questionnaire tokens are stored only as SHA-256 hashes and re-checked in constant time, so a copy of the database does not reveal working links. Any unknown or malformed questionnaire token gets the same 404, so a guess reveals nothing.
 - **Server hardening:** `helmet` headers (including a Content-Security-Policy that blocks inline scripts), CORS allowlist, per-IP and global rate limits, body size limits, a honeypot field on the client form. Request logs contain method, path with tokens masked, status and time: never request text, replies or answers.
 - **Private pages** (`/q/…`, `/owner/…`) are sent with `noindex`, `no-store` and `no-referrer`, and `robots.txt` disallows them.
-- **AI is opt-in.** Off by default, enabled only after a consent dialog, and only if the server has a key. The text you send goes to Google's Gemini API; on unpaid API tiers Google's terms allow it to use that content to improve its products, so do not send confidential requests through AI Assist on a free key.
+- **AI is opt-in.** Off by default, enabled only after a consent dialog, and only if the server has a key. The server tries the configured providers in order (`AI_PROVIDERS`: **Google Gemini**, then **Groq**), so the text you send may go to whichever of them answers, and to more than one if the first is busy or fails; the consent dialog names the providers configured on that server. On unpaid API tiers a provider may keep or use that content under its own terms (Google's terms allow it to improve its products), so do not send confidential requests through AI Assist on a free key. Whatever answers, its output goes through the same strict JSON parsing and quote validator.
 
 ## Known limitations
 
@@ -151,7 +155,7 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 ## AI tools used
 
 - **Coding agent.** Round 3 (all commits on 17 Dec 2026) was written with **Claude Code** (model Claude Opus 5.5); those commits carry a `Co-Authored-By` line. The Round 1–2 code (commits up to 12 Dec 2026) was built with the **Antigravity** AI coding assistant, as disclosed in the Round 2 README (commit `a3ef014`). The benchmark requests and labels were also authored by the agent.
-- **At runtime.** Optional AI extraction calls **Google Gemini** from the server (`server/aiService.js`); it is off by default and every result goes through the quote validator.
+- **At runtime.** Optional AI extraction calls **Google Gemini**, falling back to **Groq** (model `openai/gpt-oss-120b`), from the server (`server/aiService.js`); it is off by default and every result goes through the quote validator.
 
 ## Licence notes
 

@@ -21,13 +21,17 @@ BriefReady builds into a single Node/Express service where `server/index.js` ser
 | `NODE_ENV` | Set by the Dockerfile | `production` |
 | `DATABASE_URL` | Yes | Neon connection string from Step A |
 | `ALLOWED_ORIGINS` | Only if not on Render | Render sets `RENDER_EXTERNAL_URL`, which is allowed automatically; elsewhere give the exact public origin |
+| `AI_PROVIDERS` | Optional | `gemini,groq` to try Gemini first and Groq when it fails (default `gemini`; a provider without a key is skipped) |
 | `GEMINI_API_KEY` | Optional | Google AI Studio key (server-side only; app starts & runs locally without it) |
+| `GROQ_API_KEY` | Optional | Groq key (server-side only) |
+| `GROQ_MODEL` | Optional | `openai/gpt-oss-120b` (default) |
 | `GEMINI_MODEL` | Optional | `gemini-flash-lite-latest` (default) |
 | `GEMINI_FALLBACK_MODEL` | Optional | `gemini-flash-latest` (default; empty disables the fallback) |
 | `QN_RETENTION_DAYS` | Optional | `7` (days the owner can read answers after a questionnaire link expires) |
 | `AI_TIMEOUT_MS` | Optional | `8000` |
+| `AI_PROVIDER_TIMEOUT_MS` / `AI_TOTAL_TIMEOUT_MS` | Optional | `9000` / `19000` (keeps the provider chain under about 20 s) |
 | `AI_HEALTH_TTL_MS` | Optional | `600000` (caches `/api/health` AI probe for 10 minutes) |
-| `AI_DAILY_CAP` | Optional | `200` (global daily cap on `/api/extract`) |
+| `AI_DAILY_CAP` | Optional | `200` (global daily cap on AI provider calls, all providers together) |
 | `RATE_LIMIT_WINDOW_MS` | Optional | `60000` |
 | `RATE_LIMIT_GENERAL_MAX` | Optional | `120` |
 | `RATE_LIMIT_EXTRACT_MAX` | Optional | `10` (per-IP `/api/extract` cap per window) |

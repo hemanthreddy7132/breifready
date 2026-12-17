@@ -1,7 +1,8 @@
 import React from 'react';
 import { useModalFocus } from './useModalFocus.js';
+import { providerList } from '../api/aiMessages.js';
 
-export function AiConsentModal({ open, onConfirm, onCancel }) {
+export function AiConsentModal({ open, onConfirm, onCancel, providers = [] }) {
   const dialogRef = useModalFocus(open, onCancel);
   if (!open) return null;
 
@@ -29,6 +30,19 @@ export function AiConsentModal({ open, onConfirm, onCancel }) {
           <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-slate-800">/api/extract</code>{' '}
           proxy (so API keys stay off your browser). Every AI proposal still passes through the exact verbatim quote validator before appearing.
         </p>
+        {providers.length > 0 && (
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300" data-testid="ai-consent-providers">
+            {providers.length === 1 ? (
+              <>The server sends it to <strong>{providerList(providers)}</strong>.</>
+            ) : (
+              <>
+                The server tries {providers.length} AI providers in turn, so your text may be sent to{' '}
+                <strong>{providerList(providers)}</strong>, whichever answers (one after another if the first is busy or fails).
+              </>
+            )}{' '}
+            On free API tiers a provider may keep or use the text under its own terms, so do not send confidential requests.
+          </p>
+        )}
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"

@@ -16,11 +16,11 @@ export DATABASE_URL= GEMINI_API_KEY=
 
 | Command | Result |
 |---|---|
-| `npm test` (Vitest) | **231 passed**, 13 skipped (the real-PostgreSQL cases; `test:pg` runs them) |
+| `npm test` (Vitest) | **256 passed**, 13 skipped (the real-PostgreSQL cases; `test:pg` runs them) |
 | `npm test` (node:test, `tests/clientQuestions.node.mjs`) | **9 passed** |
 | `npm run test:pg` (real PostgreSQL 18, throwaway cluster) | **35 passed** |
-| `npm run test:e2e`, in-memory questionnaire store | **37 passed** |
-| `npm run test:e2e` with `TEST_DATABASE_URL` (real PostgreSQL) | **37 passed** (two runs in a row) |
+| `npm run test:e2e`, in-memory questionnaire store | **39 passed** |
+| `npm run test:e2e` with `TEST_DATABASE_URL` (real PostgreSQL) | **39 passed** (two runs in a row; the flush and Stage 6 specs also 8× in a row, 96/96) |
 | `npm run build` | passed |
 | `npm run check:docker` | passed |
 | `npm run smoke` (server without a database) | ALL CHECKS PASSED |
@@ -47,6 +47,7 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `validator.test.js` | 5 | Exact-substring grounding |
 | `benchmark.test.js` | 4 | Regression floors per split; `results.json` matches the scorer; targets unchanged |
 | `stage6.test.js` | 11 | Hyphenated page counts ("5-page", hedged, "one-page", "multi-page", validator); the step 1 request draft (write, read, clear, blank, oversized, blocked storage); the page-hide flush (written synchronously and read first on reload, an older save finishing later cannot remove it, a newer save or clear does, full or missing storage) |
+| `aiProviders.test.js` | 25 | Stage 7 provider chain: `AI_PROVIDERS` parsing and order, providers without a key skipped, Groq request shape (key only in the header, JSON mode), fallback on 503, 429, timeout, network error, non-JSON, JSON without `proposals` and 500, per-provider and total time budget, all providers failing (one clean "AI unavailable" message), daily cap and per-IP limit counted across providers, a hallucinated Groq quote rejected by the validator, health per provider with cached and shared probes |
 | `accuracyPanel.test.js` | 3 | In-app Accuracy panel reads the committed results |
 | `benchmarkDataset.test.js` | 1 | Dataset integrity (every gold quote is an exact substring; labelling rules) |
 | `questionnaires.pg.test.js` | 1 (+ 25 with a database) | Guard against using `DATABASE_URL`; with `TEST_DATABASE_URL`: the API suite, migration 002 shape, hashes only, cascade, database down |
@@ -62,6 +63,7 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `e2e/questionnaire.spec.js` | 6 | Owner and client in separate browsers, import into step 7; reopen, revoke, delete; empty, oversized and double submit; guessed tokens; noindex and robots.txt; backend off |
 | `e2e/stage6.spec.js` | 5 | Typed request survives a refresh and Clear removes it; "Start fresh" ends a crash loop caused by a saved draft; another tab does not get the draft; Save and AI dialogs from the keyboard (focus in, Tab trapped, Escape, focus back); unsent client answers survive a refresh and are dropped once sent |
 | `e2e/flush.spec.js` | 7 | Reload **immediately** after Accept all, a single Reject and Apply (no wait, so only the flush can have saved them); hiding the tab writes the pending save synchronously; after "Delete all local data" leaving the page does not save the request again; typed request and client answer survive an immediate refresh |
+| `e2e/aiProviders.spec.js` | 2 | The consent notice names every configured provider ("Google Gemini or Groq", or just one); the result says "answered by Groq"; a quote not in the request never appears |
 | `e2e/stage4.spec.js` | 10 | Error screen, cold start (and never-ending cold start with a fake clock), every AI failure, How it works, export, retention wording, client form waiting through a 502, UI audit in light and dark |
 
 ## Real PostgreSQL without touching production
@@ -124,6 +126,7 @@ Each change below was made on purpose, shown to make at least one test fail, and
 - Migration 003: removing the backfill (the suite cannot start from the old schema), removing the trigger, or storing the plain token next to the hash.
 - Page counts: removing the hyphen form from the page-count rule.
 - Drafts: not clearing the request draft in "Start fresh"; not saving the client's unsent answers.
+- AI provider chain: stopping after the first provider; skipping the validator for the second provider; counting the daily cap once per request; no per-provider time limit; treating non-JSON as success. Each fails at least one test in `aiProviders.test.js`.
 - Page-hide flush: removing the `pagehide` / `visibilitychange` listeners in `App.jsx` fails the four reply-loop tests in `e2e/flush.spec.js` (a click followed at once by a refresh was lost). The request and client-answer tests pass either way, because those drafts are already written right after each change; the page-hide write is a backup for them.
 
 ## Accessibility and contrast audit
@@ -136,6 +139,10 @@ Each change below was made on purpose, shown to make at least one test fail, and
 - any console error or uncaught page error.
 
 It found and Stage 4 fixed: placeholders at 2.5–3.4:1, white on amber "HIGH" badges (3.2:1), white on the green Save brief button (3.65:1), dark-mode grey text on the client and owner pages (3.7:1), and those pages not following dark mode at all. Other keyboard checks: "Try it in 60 seconds" moves focus to the samples group and Tab reaches the first sample; buttons are native `<button>` elements. The Stage 6 audit found that the Save brief and AI consent dialogs did not take focus, did not trap Tab and ignored Escape; both now do, and return focus to the button that opened them (`src/components/useModalFocus.js`, tested in `e2e/stage6.spec.js`).
+
+## Live AI checks (17 Dec 2026)
+
+`npm run ai:live` (`scripts/ai-live-check.mjs`) calls each provider that has a key, once for health and once for extraction, and prints only provider, model, counts and timing. Three runs: Gemini (`gemini-flash-lite-latest`) and Groq (`openai/gpt-oss-120b`) each returned 6 verified, 0 rejected every time (Gemini 1.8–12.7 s, Groq 1.5–3.4 s). Forced fallbacks through the real chain: Gemini skipped (no key) → Groq answered in 1.4 s; Gemini given a model that does not exist (404 twice) → Groq answered in 2.4–2.9 s, daily cap count 2. The unit suite was also run with the real keys loaded and a preload that blocks and counts any request to an AI host: 0 requests.
 
 ## Dependency audit
 

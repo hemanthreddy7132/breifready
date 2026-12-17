@@ -1,3 +1,4 @@
+- **Groq model: `openai/gpt-oss-120b`**, chosen from `GET https://api.groq.com/openai/v1/models` with the project's key on 17 Dec 2026. The request was for a current Llama 3.3 70B-class model with JSON output, but this key lists **no Llama 3.3 or 70B model** (`llama-3.3-70b-versatile` returns an error; the only Llama entries are the small prompt-guard classifiers). Of the chat models listed, `openai/gpt-oss-120b` is `active: true`, lists `json_mode` and `structured_outputs` in its features, is the largest (120B, at least the 70B class), and costs less per token than `qwen/qwen3.8-27b`. Live checks of all three chat models on the same sample returned 6 verified, 0 rejected; gpt-oss-120b answered in 1.5–3.4 s. If a Llama 3.3 70B model becomes available, set `GROQ_MODEL`; no code change is needed.
 # BriefReady — Engineering & Product Decisions
 
 This document logs autonomous decisions made during the build so judges and maintainers can see the reasoning behind every trade-off.
@@ -77,3 +78,11 @@ This document logs autonomous decisions made during the build so judges and main
 - **Retention stated once, everywhere.** `retentionSentence()` builds the same wording for the create panel, the links, the client notice and the owner view, from the same constant the server uses (`QN_RETENTION_DAYS`, default 7), and the client view returns the server's value so the notice cannot drift from what cleanup does.
 - **Export without dependencies.** One Markdown or text file from a Blob; Markdown escapes the client's text.
 - **Theme before paint.** `public/theme.js` (a file, since the CSP forbids inline scripts) applies the system theme on every page, so dark-mode users get no light flash and the client pages follow the theme too.
+
+## 12. Multi-provider AI fallback (Stage 7, a deliberate exception to the feature freeze)
+- **Decision**: After the Stage 6 feature freeze, add one feature on the owner's request: an ordered list of AI providers (`AI_PROVIDERS`, e.g. `gemini,groq`). Each is tried in turn; the next one is used on 503, 429, timeout, network error, malformed or non-JSON output, and also on any other upstream error (a wrong key or retired model on one provider should not switch AI off when another works).
+- **Why**: Gemini's free tier failed live several times during Round 3 (two failed post-deploy smokes on 17 Dec, a 13.5 s answer in the audit). A second provider keeps AI Assist useful without weakening anything: the rule-based review never depends on AI.
+- **What does not change**: every provider's output goes through the same strict JSON parsing, structure checks and quote validator; the daily cap counts every provider call across all providers; the per-IP limit counts requests whichever provider answers; health probes stay cached per provider.
+- **Time budget**: a provider followed by another gets at most `AI_PROVIDER_TIMEOUT_MS` (9 s); the chain stops at `AI_TOTAL_TIMEOUT_MS` (19 s); the browser waits 25 s.
+- **Groq model**: `openai/gpt-oss-120b`. The first default chosen (`llama-3.3-70b-versatile`) is no longer offered to this key; the three chat models listed by the key were tried live and all returned 6 verified, 0 rejected on the same sample.
+- **Privacy**: the consent dialog and the README name every configured provider and say the text may go to whichever answers.

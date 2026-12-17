@@ -30,16 +30,26 @@ function getUtcDayKey() {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Display names, used in logs and (through /api/health) in the AI consent notice. */
+export const PROVIDER_LABELS = Object.freeze({ gemini: 'Google Gemini', groq: 'Groq' });
+
+/**
+ * One tracker per server: the shared daily cap (all providers together) and a cached health state
+ * per provider, so /api/health probes each provider at most once per TTL.
+ */
 export function createAiHealthTracker() {
   return {
-    checkedAt: 0,
-    available: false,
-    provider: null,
-    reason: null,
-    inFlightProbe: null,
     dailyDayKey: getUtcDayKey(),
     dailyCount: 0,
+    providers: {},
   };
+}
+
+function providerState(tracker, name) {
+  if (!tracker.providers[name]) {
+    tracker.providers[name] = { checkedAt: 0, available: false, reason: null, inFlightProbe: null };
+  }
+  return tracker.providers[name];
 }
 
 function syncDailyCounter(tracker) {
@@ -50,12 +60,31 @@ function syncDailyCounter(tracker) {
   }
 }
 
+function providerKey(config, name) {
+  if (name === 'gemini') return config.geminiApiKey;
+  if (name === 'groq') return config.groqApiKey;
+  return '';
+}
+
+function providerModel(config, name) {
+  return name === 'groq' ? config.groqModel : config.geminiModel;
+}
+
+/** Providers listed in AI_PROVIDERS, in order, with whether each has a key. */
+export function listAiProviders(config) {
+  const order = Array.isArray(config.aiProviders) && config.aiProviders.length ? config.aiProviders : ['gemini'];
+  return order.map((name) => ({ name, model: providerModel(config, name), configured: Boolean(providerKey(config, name)) }));
+}
+
+/** The providers that will actually be called (listed and with a key), in order. */
+export function getConfiguredProviders(config) {
+  return listAiProviders(config).filter((p) => p.configured);
+}
+
 export function getAiConfiguration(config) {
-  // Gemini is the only AI provider (an OpenAI path was removed in Round 3 Stage 4: never tested live).
-  if (config.geminiApiKey) {
-    return { configured: true, provider: 'gemini', model: config.geminiModel };
-  }
-  return { configured: false, provider: null, model: null };
+  const providers = getConfiguredProviders(config);
+  if (!providers.length) return { configured: false, provider: null, model: null, providers: [] };
+  return { configured: true, provider: providers[0].name, model: providers[0].model, providers };
 }
 
 class ModelResponseError extends Error {
@@ -71,6 +100,7 @@ class ModelResponseError extends Error {
 export function aiFailureKind(err) {
   if (err?.code === 'AI_TIMEOUT') return 'timeout';
   if (err?.code === 'AI_MALFORMED_JSON') return 'bad-json';
+  if (err?.code === 'AI_DAILY_CAP_REACHED') return 'quota';
   if (err?.upstreamStatus === 429) return 'rate-limited';
   if (err?.upstreamStatus === 503) return 'busy';
   return 'unavailable';
@@ -111,29 +141,20 @@ function parseStrictModelJson(rawText) {
   return parsed.proposals;
 }
 
-async function callProviderOnce(promptText, config, fetchImpl, timeoutMs, modelOverride = null) {
+/**
+ * One HTTP call to a provider with its own timeout. Every failure becomes a ModelResponseError:
+ * HTTP status (503/429/...), AI_TIMEOUT, network error, or AI_MALFORMED_JSON. Never logs the key or text.
+ */
+async function postJson(fetchImpl, url, { headers, body }, timeoutMs, extractText) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-
   try {
-    const targetModel = modelOverride || config.geminiModel;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      targetModel
-    )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
-
     const resp = await fetchImpl(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: promptText }] }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-        },
-      }),
+      body: JSON.stringify(body),
     });
-
     if (!resp.ok) {
       throw new ModelResponseError(
         `AI provider returned HTTP ${resp.status}.`,
@@ -142,20 +163,13 @@ async function callProviderOnce(promptText, config, fetchImpl, timeoutMs, modelO
         resp.status
       );
     }
-
     let data;
     try {
       data = await resp.json();
     } catch {
       throw new ModelResponseError('AI model returned invalid JSON.', 'AI_MALFORMED_JSON', 502, 200);
     }
-    const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return {
-      provider: 'gemini',
-      model: targetModel,
-      upstreamStatus: resp.status,
-      rawProposals: parseStrictModelJson(rawOut),
-    };
+    return { upstreamStatus: resp.status, rawProposals: parseStrictModelJson(extractText(data)) };
   } catch (err) {
     if (err?.name === 'AbortError') {
       throw new ModelResponseError('AI model request timed out.', 'AI_TIMEOUT', 504, 'TIMEOUT');
@@ -167,10 +181,102 @@ async function callProviderOnce(promptText, config, fetchImpl, timeoutMs, modelO
   }
 }
 
+async function callGemini(requestText, config, fetchImpl, timeoutMs, model, { probe = false } = {}) {
+  const promptText = probe ? requestText : `${SYSTEM_PROMPT}\n\nClient Request:\n"""\n${requestText}\n"""`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
+  const res = await postJson(
+    fetchImpl,
+    url,
+    {
+      headers: {},
+      body: {
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+      },
+    },
+    timeoutMs,
+    (data) => data?.candidates?.[0]?.content?.parts?.[0]?.text || ''
+  );
+  return { provider: 'gemini', model, ...res };
+}
+
+async function callGroq(requestText, config, fetchImpl, timeoutMs, model, { probe = false } = {}) {
+  const messages = probe
+    ? [{ role: 'user', content: requestText }]
+    : [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: `Client Request:\n"""\n${requestText}\n"""` },
+      ];
+  const res = await postJson(
+    fetchImpl,
+    'https://api.groq.com/openai/v1/chat/completions',
+    {
+      headers: { Authorization: `Bearer ${config.groqApiKey}` },
+      body: { model, messages, temperature: 0.1, response_format: { type: 'json_object' } },
+    },
+    timeoutMs,
+    (data) => data?.choices?.[0]?.message?.content || ''
+  );
+  return { provider: 'groq', model, ...res };
+}
+
+const CALLERS = { gemini: callGemini, groq: callGroq };
+
+/** Each provider's attempt plan: Gemini keeps its retry and fallback model; Groq is one call. */
+function attemptPlan(config, name) {
+  if (name !== 'gemini') return [providerModel(config, name)];
+  const plan = [config.geminiModel, config.geminiModel];
+  if (config.geminiFallbackModel && config.geminiFallbackModel !== config.geminiModel) plan.push(config.geminiFallbackModel);
+  return plan;
+}
+
 /**
- * Reports `{ configured, available, provider, reason? }` for `/api/health`.
- * Caches live probes for `config.aiHealthTtlMs` (default 10 min) and deduplicates
- * concurrent probes so `/api/health` never hammers Gemini on every request.
+ * Runs one provider within `deadline` (ms timestamp). Gemini: primary, then the primary again
+ * (after 400 ms on 503/429), then its fallback model only on 503/429; malformed JSON is never retried.
+ * Returns { ok: true, result } or { ok: false, err }.
+ */
+async function runProvider(name, requestText, config, fetchImpl, deadline, enableLogging) {
+  const call = CALLERS[name];
+  const plan = attemptPlan(config, name);
+  let lastErr = null;
+  for (let idx = 0; idx < plan.length; idx += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining < 200) {
+      lastErr = lastErr || new ModelResponseError('AI model request timed out.', 'AI_TIMEOUT', 504, 'TIMEOUT');
+      break;
+    }
+    const model = plan[idx];
+    try {
+      const result = await call(requestText, config, fetchImpl, Math.min(config.aiTimeoutMs, remaining), model);
+      logUpstreamEvent({ action: idx === 2 ? 'extract_fallback' : 'extract', provider: name, model, upstreamStatus: result.upstreamStatus, enableLogging });
+      return { ok: true, result };
+    } catch (err) {
+      lastErr = err;
+      logUpstreamEvent({ action: idx === 2 ? 'extract_fallback' : `extract_attempt_${idx + 1}`, provider: name, model, upstreamStatus: err?.upstreamStatus ?? null, errorType: err?.code || 'AI_ERROR', enableLogging });
+      const transient = err?.upstreamStatus === 503 || err?.upstreamStatus === 429;
+      if (err?.code === 'AI_MALFORMED_JSON') break;
+      if (idx === 1 && !(transient && plan.length > 2)) break;
+      if (idx === 0 && transient) await delay(400);
+    }
+  }
+  return { ok: false, err: lastErr };
+}
+
+function healthEntry(p, state) {
+  if (!p.configured) return { name: p.name, label: PROVIDER_LABELS[p.name], configured: false, available: false };
+  return {
+    name: p.name,
+    label: PROVIDER_LABELS[p.name],
+    configured: true,
+    available: Boolean(state?.available),
+    ...(state?.reason ? { reason: state.reason } : {}),
+  };
+}
+
+/**
+ * Reports AI availability for /api/health: the first available provider as `provider`, plus
+ * `providers` (each listed provider's configured/available state). Each provider is probed at most
+ * once per TTL (10 min after success, 30 s after failure); concurrent requests share one probe.
  */
 export async function checkAiHealth(
   config,
@@ -178,9 +284,10 @@ export async function checkAiHealth(
   tracker = createAiHealthTracker(),
   { enableLogging = true } = {}
 ) {
-  const { configured, provider, model } = getAiConfiguration(config);
-  if (!configured) {
-    return { configured: false, available: false, provider: null };
+  const listed = listAiProviders(config);
+  const configured = listed.filter((p) => p.configured);
+  if (!configured.length) {
+    return { configured: false, available: false, provider: null, providers: listed.map((p) => healthEntry(p, null)) };
   }
 
   syncDailyCounter(tracker);
@@ -189,76 +296,54 @@ export async function checkAiHealth(
     return {
       configured: true,
       available: false,
-      provider,
+      provider: configured[0].name,
       reason: 'AI_DAILY_CAP_REACHED',
+      providers: listed.map((p) => (p.configured ? { ...healthEntry(p, { available: false }), reason: 'AI_DAILY_CAP_REACHED' } : healthEntry(p, null))),
     };
   }
 
-  const now = Date.now();
   const successTtl = Number(config.aiHealthTtlMs || 600000);
   const failureTtl = Math.min(successTtl, 30000);
-  const effectiveTtl = tracker.available ? successTtl : failureTtl;
-  if (tracker.checkedAt > 0 && now - tracker.checkedAt < effectiveTtl && tracker.provider === provider) {
-    return {
-      configured: true,
-      available: tracker.available,
-      provider,
-      ...(tracker.reason ? { reason: tracker.reason } : {}),
-    };
-  }
-
-  if (tracker.inFlightProbe) {
-    return tracker.inFlightProbe;
-  }
-
-  const probeTimeout = Number(config.aiTimeoutMs || 8000);
+  const probeTimeout = Math.min(Number(config.aiTimeoutMs || 8000), Number(config.aiProviderTimeoutMs || 9000));
   const probePrompt = 'Return strict JSON: {"proposals":[]}';
 
-  tracker.inFlightProbe = (async () => {
-    try {
-      const res = await callProviderOnce(probePrompt, config, fetchImpl, probeTimeout);
-      tracker.checkedAt = Date.now();
-      tracker.available = true;
-      tracker.provider = res.provider;
-      tracker.reason = null;
-      logUpstreamEvent({
-        action: 'health_probe',
-        provider: res.provider,
-        model: res.model,
-        upstreamStatus: res.upstreamStatus,
-        enableLogging,
-      });
-      return { configured: true, available: true, provider: res.provider };
-    } catch (err) {
-      tracker.checkedAt = Date.now();
-      tracker.available = false;
-      tracker.provider = provider;
-      tracker.reason = err?.code || 'AI_UPSTREAM_ERROR';
-      logUpstreamEvent({
-        action: 'health_probe',
-        provider,
-        model,
-        upstreamStatus: err?.upstreamStatus ?? null,
-        errorType: tracker.reason,
-        enableLogging,
-      });
-      return {
-        configured: true,
-        available: false,
-        provider,
-        reason: tracker.reason,
-      };
-    } finally {
-      tracker.inFlightProbe = null;
-    }
-  })();
+  await Promise.all(
+    configured.map(async (p) => {
+      const state = providerState(tracker, p.name);
+      const ttl = state.available ? successTtl : failureTtl;
+      if (state.checkedAt > 0 && Date.now() - state.checkedAt < ttl) return;
+      if (!state.inFlightProbe) {
+        state.inFlightProbe = (async () => {
+          try {
+            const res = await CALLERS[p.name](probePrompt, config, fetchImpl, probeTimeout, p.model, { probe: true });
+            Object.assign(state, { checkedAt: Date.now(), available: true, reason: null });
+            logUpstreamEvent({ action: 'health_probe', provider: p.name, model: p.model, upstreamStatus: res.upstreamStatus, enableLogging });
+          } catch (err) {
+            Object.assign(state, { checkedAt: Date.now(), available: false, reason: err?.code || 'AI_UPSTREAM_ERROR' });
+            logUpstreamEvent({ action: 'health_probe', provider: p.name, model: p.model, upstreamStatus: err?.upstreamStatus ?? null, errorType: state.reason, enableLogging });
+          } finally {
+            state.inFlightProbe = null;
+          }
+        })();
+      }
+      await state.inFlightProbe;
+    })
+  );
 
-  return tracker.inFlightProbe;
+  const providers = listed.map((p) => healthEntry(p, p.configured ? providerState(tracker, p.name) : null));
+  const firstUp = providers.find((p) => p.available);
+  if (firstUp) return { configured: true, available: true, provider: firstUp.name, providers };
+  const first = providers.find((p) => p.configured);
+  return { configured: true, available: false, provider: first.name, reason: first.reason || 'AI_UPSTREAM_ERROR', providers };
 }
 
 /**
- * Calls the configured model with global daily cap + timeout + 1 retry on transient failures,
- * drops structurally invalid items, and passes every item through the shared grounding validator.
+ * Tries each configured provider in order (AI_PROVIDERS) and moves to the next on any failure:
+ * 503, 429, timeout, network error, malformed or non-JSON output (and any other upstream error).
+ * A provider that is not last gets at most AI_PROVIDER_TIMEOUT_MS; the chain stops at
+ * AI_TOTAL_TIMEOUT_MS. The daily cap counts every provider called, across all providers.
+ * Whatever provider answers, its output goes through the same strict JSON parsing, structure
+ * checks and the shared quote validator below.
  */
 export async function runVerifiedAiExtraction(
   requestText,
@@ -267,8 +352,8 @@ export async function runVerifiedAiExtraction(
   tracker = null,
   { enableLogging = true } = {}
 ) {
-  const { configured, provider, model } = getAiConfiguration(config);
-  if (!configured) {
+  const providers = getConfiguredProviders(config);
+  if (!providers.length) {
     return {
       ok: false,
       status: 503,
@@ -279,115 +364,60 @@ export async function runVerifiedAiExtraction(
   }
 
   const dailyCap = Number(config.aiDailyCap || 200);
-  if (tracker) {
-    syncDailyCounter(tracker);
-    if (tracker.dailyCount >= dailyCap) {
-      logUpstreamEvent({
-        action: 'extract_blocked',
-        provider,
-        model,
-        errorType: 'AI_DAILY_CAP_REACHED',
-        enableLogging,
-      });
+  const start = Date.now();
+  const totalDeadline = start + Number(config.aiTotalTimeoutMs || 19000);
+  const tried = [];
+  let providerResult = null;
+  let lastError = null;
+
+  for (let i = 0; i < providers.length; i += 1) {
+    const p = providers[i];
+    if (tracker) {
+      syncDailyCounter(tracker);
+      if (tracker.dailyCount >= dailyCap) {
+        logUpstreamEvent({ action: 'extract_blocked', provider: p.name, model: p.model, errorType: 'AI_DAILY_CAP_REACHED', enableLogging });
+        lastError = new ModelResponseError('AI limit reached, rule-based review still works.', 'AI_DAILY_CAP_REACHED', 429, null);
+        break;
+      }
+      tracker.dailyCount += 1;
+    }
+    if (totalDeadline - Date.now() < 200) break;
+    const isLast = i === providers.length - 1;
+    const deadline = isLast ? totalDeadline : Math.min(totalDeadline, Date.now() + Number(config.aiProviderTimeoutMs || 9000));
+    tried.push(p.name);
+    const outcome = await runProvider(p.name, requestText, config, fetchImpl, deadline, enableLogging);
+    if (tracker) {
+      Object.assign(providerState(tracker, p.name), outcome.ok
+        ? { checkedAt: Date.now(), available: true, reason: null }
+        : { checkedAt: Date.now(), available: false, reason: outcome.err?.code || 'AI_ERROR' });
+    }
+    if (outcome.ok) {
+      providerResult = outcome.result;
+      if (i > 0) logUpstreamEvent({ action: 'provider_fallback', provider: p.name, model: p.model, enableLogging });
+      break;
+    }
+    lastError = outcome.err;
+  }
+
+  if (!providerResult) {
+    const err = lastError || new ModelResponseError('AI model request timed out.', 'AI_TIMEOUT', 504, 'TIMEOUT');
+    if (err.code === 'AI_DAILY_CAP_REACHED') {
+      return { ok: false, status: 429, code: 'AI_DAILY_CAP_REACHED', kind: 'quota', error: 'AI limit reached, rule-based review still works.' };
+    }
+    if (tried.length > 1) {
+      // Several providers failed for different reasons: one clean message.
       return {
         ok: false,
-        status: 429,
-        code: 'AI_DAILY_CAP_REACHED',
-        kind: 'quota',
-        error: 'AI limit reached, rule-based review still works.',
+        status: 503,
+        code: 'AI_ALL_PROVIDERS_FAILED',
+        kind: 'unavailable',
+        error: 'AI unavailable, rule-based review still works.',
+        tried,
       };
     }
-    tracker.dailyCount += 1;
-  }
-
-  const promptText = `${SYSTEM_PROMPT}\n\nClient Request:\n"""\n${requestText}\n"""`;
-
-  // Primary -> retry primary after 400ms on 503/429 (or 1 retry on other errors) -> optional fallback model
-  const attemptModels = [model, model];
-  if (config.geminiFallbackModel && config.geminiFallbackModel !== model) {
-    attemptModels.push(config.geminiFallbackModel);
-  }
-
-  let providerResult;
-  let lastError;
-
-  for (let idx = 0; idx < attemptModels.length; idx += 1) {
-    const targetModel = attemptModels[idx];
-    const isFallbackStep = idx === 2;
-    try {
-      providerResult = await callProviderOnce(
-        promptText,
-        config,
-        fetchImpl,
-        config.aiTimeoutMs,
-        targetModel
-      );
-      logUpstreamEvent({
-        action: isFallbackStep ? 'extract_fallback' : 'extract',
-        provider: providerResult.provider,
-        model: providerResult.model,
-        upstreamStatus: providerResult.upstreamStatus,
-        enableLogging,
-      });
-      if (tracker) {
-        tracker.checkedAt = Date.now();
-        tracker.available = true;
-        tracker.provider = providerResult.provider;
-        tracker.reason = null;
-      }
-      break;
-    } catch (err) {
-      lastError = err;
-      logUpstreamEvent({
-        action: isFallbackStep ? 'extract_fallback' : `extract_attempt_${idx + 1}`,
-        provider,
-        model: targetModel,
-        upstreamStatus: err?.upstreamStatus ?? null,
-        errorType: err?.code || 'AI_ERROR',
-        enableLogging,
-      });
-
-      const isTransientRateOrBusy = err?.upstreamStatus === 503 || err?.upstreamStatus === 429;
-
-      // Never retry malformed JSON; stop after attempt 2 unless a fallback model exists for 503/429
-      if (
-        err?.code === 'AI_MALFORMED_JSON' ||
-        (idx === 1 && !(isTransientRateOrBusy && attemptModels.length > 2)) ||
-        idx === attemptModels.length - 1
-      ) {
-        if (tracker) {
-          tracker.checkedAt = Date.now();
-          tracker.available = false;
-          tracker.provider = provider;
-          tracker.reason = err?.code || 'AI_ERROR';
-        }
-        const friendlyError =
-          err?.code === 'AI_TIMEOUT' || err?.code === 'AI_MALFORMED_JSON'
-            ? err.message
-            : 'AI unavailable, rule-based review still works.';
-        return {
-          ok: false,
-          status: err?.status || 503,
-          code: err?.code || 'AI_ERROR',
-          kind: aiFailureKind(err),
-          error: friendlyError,
-        };
-      }
-
-      if (idx === 0 && isTransientRateOrBusy) {
-        await delay(400);
-      }
-    }
-  }
-
-  if (!providerResult && lastError) {
-    return {
-      ok: false,
-      status: lastError?.status || 503,
-      code: lastError?.code || 'AI_ERROR',
-      kind: aiFailureKind(lastError),
-      error: 'AI unavailable, rule-based review still works.',
-    };
+    const friendlyError =
+      err.code === 'AI_TIMEOUT' || err.code === 'AI_MALFORMED_JSON' ? err.message : 'AI unavailable, rule-based review still works.';
+    return { ok: false, status: err.status || 503, code: err.code || 'AI_ERROR', kind: aiFailureKind(err), error: friendlyError };
   }
 
   // Filter structurally valid items (every item MUST have non-empty quote and title)
@@ -438,6 +468,7 @@ export async function runVerifiedAiExtraction(
     ok: true,
     status: 200,
     provider: providerResult.provider,
+    model: providerResult.model,
     proposals: verifiedProposals,
     rejectedCount,
   };

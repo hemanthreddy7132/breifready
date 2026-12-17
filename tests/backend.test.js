@@ -98,6 +98,8 @@ function makeTestConfig(overrides = {}) {
     RATE_LIMIT_GENERAL_MAX: '100',
     RATE_LIMIT_EXTRACT_MAX: '20',
     GEMINI_API_KEY: '',
+    GROQ_API_KEY: '',
+    AI_PROVIDERS: 'gemini',
     ...overrides,
   });
 }
@@ -126,7 +128,7 @@ describe('BriefReady Backend API (Supertest)', () => {
       status: 'ok',
       version: '1.0.0',
       database: { available: true },
-      ai: { configured: true, available: true, provider: 'gemini' },
+      ai: { configured: true, available: true, provider: 'gemini', providers: [{ name: 'gemini', label: 'Google Gemini', configured: true, available: true }] },
       questionnaires: { available: true },
     });
   });
@@ -149,6 +151,7 @@ describe('BriefReady Backend API (Supertest)', () => {
       available: false,
       provider: 'gemini',
       reason: 'AI_UPSTREAM_ERROR',
+      providers: [{ name: 'gemini', label: 'Google Gemini', configured: true, available: false, reason: 'AI_UPSTREAM_ERROR' }],
     });
   });
 
@@ -163,7 +166,7 @@ describe('BriefReady Backend API (Supertest)', () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.database.available).toBe(false);
-    expect(res.body.ai).toEqual({ configured: false, available: false, provider: null });
+    expect(res.body.ai).toEqual({ configured: false, available: false, provider: null, providers: [{ name: 'gemini', label: 'Google Gemini', configured: false, available: false }] });
   });
 
   it('allows localhost on any port in development/preview while rejecting unknown origins', async () => {
@@ -805,7 +808,7 @@ describe('BriefReady Backend API (Supertest)', () => {
   it('an OpenAI key alone does not enable AI (Gemini is the only provider)', async () => {
     const { app } = createApp({ config: makeTestConfig({ OPENAI_API_KEY: 'sk-test' }), enableLogging: false });
     const health = await request(app).get('/api/health');
-    expect(health.body.ai).toEqual({ configured: false, available: false, provider: null });
+    expect(health.body.ai).toEqual({ configured: false, available: false, provider: null, providers: [{ name: 'gemini', label: 'Google Gemini', configured: false, available: false }] });
     const res = await request(app).post('/api/extract').send({ text: 'Build a site.' });
     expect([res.status, res.body.code, res.body.kind]).toEqual([503, 'AI_UNAVAILABLE', 'not-configured']);
   });

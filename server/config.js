@@ -1,6 +1,18 @@
 import 'dotenv/config';
 import { QUESTIONNAIRE_LIMITS } from '../src/engine/questionnaireLimits.js';
 
+export const KNOWN_AI_PROVIDERS = ['gemini', 'groq'];
+
+/** "gemini, Groq ,foo" -> ['gemini', 'groq']: known names only, lower case, no repeats. Default: gemini. */
+export function parseProviderList(value) {
+  const raw = value === undefined || value === null || !String(value).trim() ? 'gemini' : String(value);
+  const out = [];
+  for (const name of raw.split(',').map((p) => p.trim().toLowerCase())) {
+    if (KNOWN_AI_PROVIDERS.includes(name) && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
 export function loadConfig(overrides = {}) {
   const env = { ...process.env, ...overrides };
   const nodeEnv = env.NODE_ENV || 'development';
@@ -46,7 +58,15 @@ export function loadConfig(overrides = {}) {
       env.GEMINI_FALLBACK_MODEL !== undefined
         ? String(env.GEMINI_FALLBACK_MODEL).trim()
         : 'gemini-flash-latest',
+    // Ordered AI providers: each is tried in turn; one without a key is skipped (Round 3, Stage 7).
+    aiProviders: parseProviderList(env.AI_PROVIDERS),
+    groqApiKey: env.GROQ_API_KEY ? String(env.GROQ_API_KEY).trim() : '',
+    groqModel: env.GROQ_MODEL ? String(env.GROQ_MODEL).trim() : 'openai/gpt-oss-120b',
     aiTimeoutMs: Math.max(200, Number(env.AI_TIMEOUT_MS || 8000)),
+    // A provider that is not the last one in the chain gets at most this long, so the next one
+    // still has time; the whole chain stops at AI_TOTAL_TIMEOUT_MS.
+    aiProviderTimeoutMs: Math.max(200, Number(env.AI_PROVIDER_TIMEOUT_MS || 9000)),
+    aiTotalTimeoutMs: Math.max(200, Number(env.AI_TOTAL_TIMEOUT_MS || 19000)),
     aiHealthTtlMs: Math.max(1000, Number(env.AI_HEALTH_TTL_MS || 600000)),
     aiDailyCap: Math.max(1, Number(env.AI_DAILY_CAP || 200)),
     jsonBodyLimit: env.JSON_BODY_LIMIT || '100kb',

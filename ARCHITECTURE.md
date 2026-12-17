@@ -15,14 +15,16 @@ flowchart LR
   end
   subgraph Server["Express API (server/), one Render service"]
     API["app.js: /api/health, /api/extract, /api/briefs<br/>questionnaires.js: /api/questionnaires, /api/q, /api/owner<br/>also serves dist/"]
-    AISVC["aiService.js<br/>timeout, retry, fallback model,<br/>daily cap, shared validator"]
+    AISVC["aiService.js<br/>provider chain (AI_PROVIDERS), timeouts,<br/>retry, daily cap, shared validator"]
     API --> AISVC
   end
   PG[("PostgreSQL (Neon)<br/>briefs, questionnaires,<br/>questionnaire_answers")]
   GEM["Google Gemini API"]
+  GROQ["Groq API (fallback)"]
   UI -- "fetch /api (optional)" --> API
   API --> PG
   AISVC --> GEM
+  AISVC -. "if Gemini fails" .-> GROQ
   AISVC -. "imports src/engine/validator.js" .-> ENG
 ```
 
@@ -30,7 +32,7 @@ flowchart LR
 - **React UI.** `App.jsx` holds state and the 8 steps; `main.jsx` routes `/q/:token` (client form) and `/owner/:token` (owner view) and wraps every page in `ErrorBoundary`. `api/wake.js` retries while a sleeping server wakes; `api/aiMessages.js` turns AI failures into one-line messages. `public/theme.js` applies the system theme before the first paint.
 - **Express API.** One process serves `dist/` and `/api/*` (`server/index.js`). At start-up it applies `server/migrations/*.sql` in order, then deletes expired rows at boot and every hour.
 - **PostgreSQL.** Optional. Without `DATABASE_URL` the save and questionnaire routes answer 503 and the UI disables those buttons with the reason.
-- **Gemini.** Optional, server-side only, off until the user consents in the UI.
+- **AI providers.** Optional, server-side only, off until the user consents in the UI. `AI_PROVIDERS` lists them in order (Google Gemini, then Groq); a provider without a key is skipped. Every provider's answer goes through the same strict JSON parsing and the same quote validator.
 
 ## Data model
 
@@ -144,17 +146,23 @@ sequenceDiagram
   participant API as /api/extract
   participant AI as aiService
   participant G as Gemini
-  UI->>API: GET /api/health (AI probe cached 10 min)
+  participant Q as Groq
+  UI->>API: GET /api/health (each provider probed at most once per 10 min)
   U->>UI: Turn on AI Assist, accept consent, Run AI Assist
   UI->>API: POST /api/extract {text}
-  API->>AI: Per-IP limit, daily cap
-  AI->>G: Primary model (timeout 8 s)
+  API->>AI: Per-IP limit, daily cap (every provider call counts)
+  AI->>G: Primary model (timeout 8 s, Gemini gets at most 9 s)
   alt busy (503/429)
     AI->>G: Retry after 400 ms, then the fallback model
   end
-  G-->>AI: JSON proposals
+  alt Gemini failed: 503, 429, timeout, network, non-JSON or any other error
+    AI->>Q: Same prompt (rest of the 19 s budget)
+    Q-->>AI: JSON proposals
+  else
+    G-->>AI: JSON proposals
+  end
   AI->>AI: Drop malformed items, shared quote validator
-  AI-->>UI: Verified proposals, rejected count (or error with a kind)
+  AI-->>UI: Verified proposals, rejected count, which provider answered (or error with a kind)
   UI->>UI: Validate again against the request and merge
   Note over UI: On any failure: one-line message,<br/>rule-based review unchanged
 ```

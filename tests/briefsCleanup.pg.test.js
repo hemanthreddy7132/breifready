@@ -35,7 +35,7 @@ describe.skipIf(!TEST_URL)('PostgreSQL: 30-day brief expiry and cleanup', () => 
   beforeAll(async () => {
     await runMigrations(pool);
     await pool.query('DELETE FROM briefs');
-    const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: '', GEMINI_API_KEY: '', ALLOWED_ORIGINS: '', BRIEF_TTL_DAYS: '' });
+    const config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: '', GEMINI_API_KEY: '', GROQ_API_KEY: '', ALLOWED_ORIGINS: '', BRIEF_TTL_DAYS: '' });
     expect(config.briefTtlDays).toBe(30);
     ({ app } = createApp({ config, pool, enableLogging: false }));
   });

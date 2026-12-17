@@ -94,6 +94,12 @@ export async function fetchHealth(options) {
       available: Boolean(res.data.ai?.available),
       provider: res.data.ai?.provider || null,
       reason: res.data.ai?.reason || null,
+      // Each provider listed on the server: [{ name, configured, available }] (names only, no keys).
+      providers: Array.isArray(res.data.ai?.providers)
+        ? res.data.ai.providers
+            .filter((p) => p && typeof p.name === 'string')
+            .map((p) => ({ name: p.name.slice(0, 20), configured: Boolean(p.configured), available: Boolean(p.available) }))
+        : [],
     },
     error: null,
   };
@@ -103,7 +109,8 @@ export async function extractWithAi(text, options) {
   const res = await apiRequest('/api/extract', {
     method: 'POST',
     body: { text },
-    timeoutMs: 12000,
+    // The server tries each AI provider in turn within about 19 s (AI_TOTAL_TIMEOUT_MS).
+    timeoutMs: 25000,
     ...options,
   });
 

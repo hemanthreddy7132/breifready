@@ -14,7 +14,7 @@ import { SAMPLE_REQUESTS } from './data/sampleRequests.js';
 import { SAMPLE_REPLIES } from './data/sampleReplies.js';
 import { matchReply, MAX_REPLY_CHARS } from './engine/replyMatcher.js';
 import { retryWhileWaking } from './api/wake.js';
-import { aiFailureMessage } from './api/aiMessages.js';
+import { AI_PROVIDER_LABELS, aiFailureMessage } from './api/aiMessages.js';
 import { IMPORT_HANDOFF_KEY } from './engine/questionnaireReply.js';
 import { QuestionnaireCreate } from './components/QuestionnaireCreate.jsx';
 import { HowItWorks } from './components/HowItWorks.jsx';
@@ -127,9 +127,11 @@ export default function App() {
   const requestDraftReadyRef = useRef(false);
   // The latest reply-loop save not yet confirmed, and the latest request text, for the page-hide flush.
   const pendingSaveRef = useRef(null);
+  // Updated while rendering (not in an effect), so a refresh right after typing flushes the new text.
   const rawTextRef = useRef('');
-  // Set by "Delete all local data": the request still on screen is not saved again until it is edited.
-  const requestDraftDeletedRef = useRef(false);
+  rawTextRef.current = rawText;
+  // The request text at the moment of "Delete all local data" (null otherwise): not saved again until it changes.
+  const requestDraftDeletedRef = useRef(null);
   const [confirmNewHistory, setConfirmNewHistory] = useState(false);
   const [confirmDeleteLocal, setConfirmDeleteLocal] = useState(false);
   const [replyAi, setReplyAi] = useState({ loading: false, error: null, proposals: [] });
@@ -274,6 +276,8 @@ export default function App() {
         if (typed) setRawText((prev) => prev || typed);
       }
       requestDraftReadyRef.current = true;
+      // Text typed before this restore finished was not saved yet: save it now.
+      if (rawTextRef.current.trim()) writeRequestDraft(rawTextRef.current);
       if (handoff && checked) {
         // Answers imported from the owner view go straight into step 7 (nothing is applied).
         setReplyText(handoff.text);
@@ -305,9 +309,8 @@ export default function App() {
   // Keep the typed request across a refresh (sessionStorage, this tab only). Not for ?brief= links,
   // and not before the restore above has run, so the first empty render cannot wipe the draft.
   useEffect(() => {
-    if (rawTextRef.current !== rawText) requestDraftDeletedRef.current = false;
-    rawTextRef.current = rawText;
-    if (!requestDraftReadyRef.current || requestDraftDeletedRef.current) return;
+    if (requestDraftDeletedRef.current !== null && requestDraftDeletedRef.current !== rawText) requestDraftDeletedRef.current = null;
+    if (!requestDraftReadyRef.current || requestDraftDeletedRef.current !== null) return;
     if (new URLSearchParams(window.location.search).get('brief')) return;
     writeRequestDraft(rawText);
   }, [rawText]);
@@ -342,7 +345,7 @@ export default function App() {
   // that may not finish): write it synchronously now, then also start the normal save.
   useEffect(() => {
     const flush = () => {
-      if (!new URLSearchParams(window.location.search).get('brief') && requestDraftReadyRef.current && !requestDraftDeletedRef.current) {
+      if (!new URLSearchParams(window.location.search).get('brief') && requestDraftReadyRef.current && rawTextRef.current !== requestDraftDeletedRef.current) {
         writeRequestDraft(rawTextRef.current);
       }
       const pending = pendingSaveRef.current;
@@ -499,7 +502,9 @@ export default function App() {
     }
     setAiProposals(res.proposals);
     showToast(
-      `AI check complete (${res.proposals.length} verified, ${res.rejectedCount} rejected)`
+      `AI check complete (${res.proposals.length} verified, ${res.rejectedCount} rejected)${
+        AI_PROVIDER_LABELS[res.provider] ? ` · answered by ${AI_PROVIDER_LABELS[res.provider]}` : ''
+      }`
     );
   };
 
@@ -694,7 +699,7 @@ export default function App() {
     setReplyDecisions({});
     setReplyLabel('');
     setReplyAi({ loading: false, error: null, proposals: [] });
-    requestDraftDeletedRef.current = true;
+    requestDraftDeletedRef.current = rawTextRef.current;
     clearRequestDraft();
     showToast('Reply history deleted from this browser');
   };
@@ -1021,6 +1026,7 @@ export default function App() {
 
       <AiConsentModal
         open={consentOpen}
+        providers={(backendHealth.ai?.providers || []).filter((p) => p.configured).map((p) => p.name)}
         onConfirm={handleConfirmAiConsent}
         onCancel={() => setConsentOpen(false)}
       />

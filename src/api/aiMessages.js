@@ -4,6 +4,18 @@
  */
 const KEEP = 'Your rule-based review is unchanged.';
 
+/** Names shown for the server's AI providers (consent notice, "answered by"). */
+export const AI_PROVIDER_LABELS = Object.freeze({ gemini: 'Google Gemini', groq: 'Groq' });
+
+export const providerLabel = (name) => AI_PROVIDER_LABELS[name] || name;
+
+/** "Google Gemini", "Google Gemini or Groq", "A, B or C". */
+export function providerList(names) {
+  const labels = (names || []).map(providerLabel);
+  if (labels.length <= 1) return labels[0] || '';
+  return `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`;
+}
+
 export const AI_FAILURE_MESSAGES = Object.freeze({
   busy: `The AI service is busy right now. ${KEEP} Try AI again in a minute.`,
   'rate-limited': `Too many AI requests right now. ${KEEP} Try again in a minute.`,

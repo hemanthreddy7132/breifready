@@ -2,6 +2,15 @@
 
 Round 3 changes, newest first. Dates are commit dates; hashes refer to the `round3` branch. All stages are merged into `master` and deployed.
 
+## 17 Dec 2026 — Stage 7: AI provider fallback (on round3; merge after Render has the Groq settings)
+- `AI_PROVIDERS` (e.g. `gemini,groq`): providers tried in order, each with its own key and model; one without a key is skipped. Falls back on 503, 429, timeout, network error or non-JSON output; 9 s per provider when another follows, 19 s in total; the browser waits 25 s.
+- Same strict JSON parsing and quote validator for every provider; the response names the provider and model.
+- Daily cap counts every provider call; health reports each provider, probed at most once per TTL.
+- Consent dialog and README name every configured provider.
+- Groq model `openai/gpt-oss-120b`: no Llama 3.3 70B model is offered to the key (DECISIONS.md section 12).
+- Fix: text typed before the startup restore finished, or right before a refresh, is now saved.
+- Tests: 256 Vitest + 9 node + 35 real-PostgreSQL + 39 Playwright.
+
 ## 17 Dec 2026 — Stage 6: self-audit fixes (deployed; migration 003, `ebfb4a7`, `e085d6d`, `edadd05`)
 - **Saved-brief tokens hashed.** Migration 003 adds `briefs.token_hash` (SHA-256), backfills it, and fills it by trigger for rows the previous release writes; the server stores only the hash and re-checks it in constant time. Existing links keep working. DEPLOY.md section 5 has the command, checks and rollback.
 - **MIT licence** added (`LICENSE`).

@@ -191,6 +191,7 @@ export function createApp({
       proposals: result.proposals,
       rejectedCount: result.rejectedCount,
       provider: result.provider,
+      model: result.model,
     });
   });
 
