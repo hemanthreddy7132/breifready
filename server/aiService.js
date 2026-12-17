@@ -51,11 +51,9 @@ function syncDailyCounter(tracker) {
 }
 
 export function getAiConfiguration(config) {
+  // Gemini is the only AI provider (an OpenAI path was removed in Round 3 Stage 4: never tested live).
   if (config.geminiApiKey) {
     return { configured: true, provider: 'gemini', model: config.geminiModel };
-  }
-  if (config.openaiApiKey) {
-    return { configured: true, provider: 'openai', model: config.openaiModel };
   }
   return { configured: false, provider: null, model: null };
 }
@@ -67,6 +65,15 @@ class ModelResponseError extends Error {
     this.status = status;
     this.upstreamStatus = upstreamStatus;
   }
+}
+
+/** What kind of failure this was, for a one-line message in the UI. */
+export function aiFailureKind(err) {
+  if (err?.code === 'AI_TIMEOUT') return 'timeout';
+  if (err?.code === 'AI_MALFORMED_JSON') return 'bad-json';
+  if (err?.upstreamStatus === 429) return 'rate-limited';
+  if (err?.upstreamStatus === 503) return 'busy';
+  return 'unavailable';
 }
 
 function logUpstreamEvent({ action, provider, model, upstreamStatus, errorType, enableLogging }) {
@@ -109,59 +116,21 @@ async function callProviderOnce(promptText, config, fetchImpl, timeoutMs, modelO
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    if (config.geminiApiKey) {
-      const targetModel = modelOverride || config.geminiModel;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        targetModel
-      )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
+    const targetModel = modelOverride || config.geminiModel;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      targetModel
+    )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
 
-      const resp = await fetchImpl(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: promptText }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
-
-      if (!resp.ok) {
-        throw new ModelResponseError(
-          `AI provider returned HTTP ${resp.status}.`,
-          'AI_UPSTREAM_ERROR',
-          resp.status === 503 || resp.status === 429 ? 503 : 502,
-          resp.status
-        );
-      }
-
-      const data = await resp.json();
-      const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      return {
-        provider: 'gemini',
-        model: targetModel,
-        upstreamStatus: resp.status,
-        rawProposals: parseStrictModelJson(rawOut),
-      };
-    }
-
-    const resp = await fetchImpl('https://api.openai.com/v1/chat/completions', {
+    const resp = await fetchImpl(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.openaiApiKey}`,
-      },
+      headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        model: config.openaiModel,
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: promptText },
-        ],
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+        },
       }),
     });
 
@@ -169,16 +138,21 @@ async function callProviderOnce(promptText, config, fetchImpl, timeoutMs, modelO
       throw new ModelResponseError(
         `AI provider returned HTTP ${resp.status}.`,
         'AI_UPSTREAM_ERROR',
-        502,
+        resp.status === 503 || resp.status === 429 ? 503 : 502,
         resp.status
       );
     }
 
-    const data = await resp.json();
-    const rawOut = data?.choices?.[0]?.message?.content || '';
+    let data;
+    try {
+      data = await resp.json();
+    } catch {
+      throw new ModelResponseError('AI model returned invalid JSON.', 'AI_MALFORMED_JSON', 502, 200);
+    }
+    const rawOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     return {
-      provider: 'openai',
-      model: config.openaiModel,
+      provider: 'gemini',
+      model: targetModel,
       upstreamStatus: resp.status,
       rawProposals: parseStrictModelJson(rawOut),
     };
@@ -238,9 +212,7 @@ export async function checkAiHealth(
   }
 
   const probeTimeout = Number(config.aiTimeoutMs || 8000);
-  const probePrompt = config.geminiApiKey
-    ? 'Return strict JSON: {"proposals":[]}'
-    : 'Client Request:\n"""\nPing\n"""';
+  const probePrompt = 'Return strict JSON: {"proposals":[]}';
 
   tracker.inFlightProbe = (async () => {
     try {
@@ -301,6 +273,7 @@ export async function runVerifiedAiExtraction(
       ok: false,
       status: 503,
       code: 'AI_UNAVAILABLE',
+      kind: 'not-configured',
       error: 'Optional AI extraction is not configured on this server.',
     };
   }
@@ -320,25 +293,19 @@ export async function runVerifiedAiExtraction(
         ok: false,
         status: 429,
         code: 'AI_DAILY_CAP_REACHED',
+        kind: 'quota',
         error: 'AI limit reached, rule-based review still works.',
       };
     }
     tracker.dailyCount += 1;
   }
 
-  const promptText = config.geminiApiKey
-    ? `${SYSTEM_PROMPT}\n\nClient Request:\n"""\n${requestText}\n"""`
-    : `Client Request:\n"""\n${requestText}\n"""`;
+  const promptText = `${SYSTEM_PROMPT}\n\nClient Request:\n"""\n${requestText}\n"""`;
 
-  const attemptModels = [model];
-  if (config.geminiApiKey) {
-    // Primary -> retry primary after 400ms on 503/429 (or 1 retry on other errors) -> optional fallback model
-    attemptModels.push(model);
-    if (config.geminiFallbackModel && config.geminiFallbackModel !== model) {
-      attemptModels.push(config.geminiFallbackModel);
-    }
-  } else {
-    attemptModels.push(model);
+  // Primary -> retry primary after 400ms on 503/429 (or 1 retry on other errors) -> optional fallback model
+  const attemptModels = [model, model];
+  if (config.geminiFallbackModel && config.geminiFallbackModel !== model) {
+    attemptModels.push(config.geminiFallbackModel);
   }
 
   let providerResult;
@@ -346,14 +313,14 @@ export async function runVerifiedAiExtraction(
 
   for (let idx = 0; idx < attemptModels.length; idx += 1) {
     const targetModel = attemptModels[idx];
-    const isFallbackStep = config.geminiApiKey && idx === 2;
+    const isFallbackStep = idx === 2;
     try {
       providerResult = await callProviderOnce(
         promptText,
         config,
         fetchImpl,
         config.aiTimeoutMs,
-        config.geminiApiKey ? targetModel : null
+        targetModel
       );
       logUpstreamEvent({
         action: isFallbackStep ? 'extract_fallback' : 'extract',
@@ -402,6 +369,7 @@ export async function runVerifiedAiExtraction(
           ok: false,
           status: err?.status || 503,
           code: err?.code || 'AI_ERROR',
+          kind: aiFailureKind(err),
           error: friendlyError,
         };
       }
@@ -417,6 +385,7 @@ export async function runVerifiedAiExtraction(
       ok: false,
       status: lastError?.status || 503,
       code: lastError?.code || 'AI_ERROR',
+      kind: aiFailureKind(lastError),
       error: 'AI unavailable, rule-based review still works.',
     };
   }

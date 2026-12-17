@@ -20,7 +20,6 @@ export function makeQnConfig(overrides = {}) {
     JSON_BODY_LIMIT: '100kb',
     RATE_LIMIT_GENERAL_MAX: '10000',
     GEMINI_API_KEY: '',
-    OPENAI_API_KEY: '',
     QN_CREATE_PER_IP: '1000',
     QN_CREATE_GLOBAL: '1000',
     QN_SUBMIT_PER_IP: '1000',

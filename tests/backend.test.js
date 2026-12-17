@@ -95,7 +95,6 @@ function makeTestConfig(overrides = {}) {
     RATE_LIMIT_GENERAL_MAX: '100',
     RATE_LIMIT_EXTRACT_MAX: '20',
     GEMINI_API_KEY: '',
-    OPENAI_API_KEY: '',
     ...overrides,
   });
 }
@@ -356,7 +355,7 @@ describe('BriefReady Backend API (Supertest)', () => {
       });
 
     const { app } = createApp({
-      config: makeTestConfig({ OPENAI_API_KEY: 'test-openai', AI_TIMEOUT_MS: '200' }),
+      config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini', GEMINI_FALLBACK_MODEL: '', AI_TIMEOUT_MS: '200' }),
       fetchImpl: timingOutFetch,
       enableLogging: false,
     });
@@ -368,6 +367,7 @@ describe('BriefReady Backend API (Supertest)', () => {
     expect(attempts).toBe(2); // initial attempt + 1 retry
     expect(res.status).toBe(504);
     expect(res.body.code).toBe('AI_TIMEOUT');
+    expect(res.body.kind).toBe('timeout');
   });
 
   it('POST /api/extract retries once on upstream error and succeeds if retry succeeds', async () => {
@@ -381,21 +381,25 @@ describe('BriefReady Backend API (Supertest)', () => {
         ok: true,
         status: 200,
         json: async () => ({
-          choices: [
+          candidates: [
             {
-              message: {
-                content: JSON.stringify({
-                  proposals: [
-                    {
-                      label: 'Confirmed',
-                      title: 'HIPAA requirement',
-                      quote: 'HIPAA',
-                      note: 'Healthcare standard',
-                      question: '',
-                      priority: 'blocking',
-                    },
-                  ],
-                }),
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      proposals: [
+                        {
+                          label: 'Confirmed',
+                          title: 'HIPAA requirement',
+                          quote: 'HIPAA',
+                          note: 'Healthcare standard',
+                          question: '',
+                          priority: 'blocking',
+                        },
+                      ],
+                    }),
+                  },
+                ],
               },
             },
           ],
@@ -404,7 +408,7 @@ describe('BriefReady Backend API (Supertest)', () => {
     };
 
     const { app } = createApp({
-      config: makeTestConfig({ OPENAI_API_KEY: 'test-openai' }),
+      config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini', GEMINI_FALLBACK_MODEL: '' }),
       fetchImpl: flakyFetch,
       enableLogging: false,
     });
@@ -659,8 +663,7 @@ describe('BriefReady Backend API (Supertest)', () => {
         DATABASE_URL: 'postgresql://user:pass@host:5432/db',
         ALLOWED_ORIGINS: 'https://briefready.onrender.com',
         GEMINI_API_KEY: '',
-        OPENAI_API_KEY: '',
-      })
+          })
     );
     expect(validWithoutAiKey.ok).toBe(true);
   });
@@ -754,5 +757,48 @@ describe('BriefReady Backend API (Supertest)', () => {
     expect(res.status).toBe(503);
     expect(res.body.code).toBe('AI_UPSTREAM_ERROR');
     expect(res.body.error).toBe('AI unavailable, rule-based review still works.');
+    expect(res.body.kind).toBe('rate-limited'); // the last attempt was a 429
+  });
+
+  it('labels each AI failure with a kind the UI can explain in one line', async () => {
+    const run = async (fetchImpl, extra = {}) => {
+      const { app } = createApp({
+        config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini', GEMINI_FALLBACK_MODEL: '', ...extra }),
+        fetchImpl,
+        enableLogging: false,
+      });
+      return request(app).post('/api/extract').send({ text: 'Build a React website.' });
+    };
+    const busy = await run(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+    expect([busy.status, busy.body.kind]).toEqual([503, 'busy']);
+    const limited = await run(async () => ({ ok: false, status: 429, json: async () => ({}) }));
+    expect([limited.status, limited.body.kind]).toEqual([503, 'rate-limited']);
+    const badJson = await run(async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"proposals": oops' }] } }] }) }));
+    expect([badJson.status, badJson.body.code, badJson.body.kind]).toEqual([502, 'AI_MALFORMED_JSON', 'bad-json']);
+    const notJsonAtAll = await run(async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }));
+    expect([notJsonAtAll.status, notJsonAtAll.body.kind]).toEqual([502, 'bad-json']);
+    const network = await run(async () => { throw new TypeError('fetch failed'); });
+    expect([network.status, network.body.kind]).toEqual([502, 'unavailable']);
+  });
+
+  it('per-IP AI limit and the daily quota both report a kind', async () => {
+    const okFetch = async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"proposals":[]}' }] } }] }) });
+    const { app } = createApp({ config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini', AI_DAILY_CAP: '1' }), fetchImpl: okFetch, enableLogging: false });
+    expect((await request(app).post('/api/extract').send({ text: 'Build a site.' })).status).toBe(200);
+    const capped = await request(app).post('/api/extract').send({ text: 'Build a site.' });
+    expect([capped.status, capped.body.code, capped.body.kind]).toEqual([429, 'AI_DAILY_CAP_REACHED', 'quota']);
+
+    const { app: limitedApp } = createApp({ config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini', RATE_LIMIT_EXTRACT_MAX: '1' }), fetchImpl: okFetch, enableLogging: false });
+    await request(limitedApp).post('/api/extract').send({ text: 'Build a site.' });
+    const limited = await request(limitedApp).post('/api/extract').send({ text: 'Build a site.' });
+    expect([limited.status, limited.body.code, limited.body.kind]).toEqual([429, 'RATE_LIMITED', 'rate-limited']);
+  });
+
+  it('an OpenAI key alone does not enable AI (Gemini is the only provider)', async () => {
+    const { app } = createApp({ config: makeTestConfig({ OPENAI_API_KEY: 'sk-test' }), enableLogging: false });
+    const health = await request(app).get('/api/health');
+    expect(health.body.ai).toEqual({ configured: false, available: false, provider: null });
+    const res = await request(app).post('/api/extract').send({ text: 'Build a site.' });
+    expect([res.status, res.body.code, res.body.kind]).toEqual([503, 'AI_UNAVAILABLE', 'not-configured']);
   });
 });

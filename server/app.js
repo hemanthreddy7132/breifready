@@ -145,6 +145,7 @@ export function createApp({
       res.status(429).json({
         error: 'AI limit reached, rule-based review still works.',
         code: 'RATE_LIMITED',
+        kind: 'rate-limited',
       });
     },
   });
@@ -182,6 +183,7 @@ export function createApp({
       return res.status(result.status).json({
         error: result.error,
         code: result.code,
+        ...(result.kind ? { kind: result.kind } : {}),
       });
     }
 

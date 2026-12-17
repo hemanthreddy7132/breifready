@@ -27,8 +27,6 @@ BriefReady builds into a single Node/Express service where `server/index.js` ser
 | `ALLOWED_ORIGINS` | Yes (unless `RENDER_EXTERNAL_URL` is set) | Exact public origin, e.g. `https://briefready.onrender.com` |
 | `GEMINI_API_KEY` | Optional | Google AI Studio key (server-side only; app starts & runs locally without it) |
 | `GEMINI_MODEL` | Optional | `gemini-flash-lite-latest` (default) |
-| `OPENAI_API_KEY` | Optional | Alternative AI provider key if not using Gemini |
-| `OPENAI_MODEL` | Optional | `gpt-4o-mini` (default) |
 | `AI_TIMEOUT_MS` | Optional | `8000` |
 | `AI_HEALTH_TTL_MS` | Optional | `600000` (caches `/api/health` AI probe for 10 minutes) |
 | `AI_DAILY_CAP` | Optional | `200` (global daily cap on `/api/extract`) |

@@ -30,7 +30,7 @@ if (testUrl && (testUrl === (process.env.DATABASE_URL || '').trim() || testUrl =
 }
 
 // Keys from .env must not reach this server: blank them before the app loads its config.
-for (const key of ['DATABASE_URL', 'GEMINI_API_KEY', 'OPENAI_API_KEY']) process.env[key] = '';
+for (const key of ['DATABASE_URL', 'GEMINI_API_KEY']) process.env[key] = '';
 
 const { createApp } = await import('../server/app.js');
 const { loadConfig } = await import('../server/config.js');
@@ -53,7 +53,6 @@ const config = loadConfig({
   HOST: '127.0.0.1',
   DATABASE_URL: '',
   GEMINI_API_KEY: '',
-  OPENAI_API_KEY: '',
   ALLOWED_ORIGINS: `http://127.0.0.1:${port}`,
   RATE_LIMIT_GENERAL_MAX: '5000',
   QN_CREATE_PER_IP: '500',

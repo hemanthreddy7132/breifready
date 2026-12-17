@@ -3,7 +3,7 @@
 All checks run without production secrets. Run them with the keys blanked so `.env` cannot supply them (dotenv never overrides a variable that is already set, even to an empty value):
 
 ```powershell
-$env:DATABASE_URL=''; $env:GEMINI_API_KEY=''; $env:OPENAI_API_KEY=''
+$env:DATABASE_URL=''; $env:GEMINI_API_KEY=''
 ```
 
 | Command | What it covers | Result (17 Dec 2026, round3) |

@@ -45,8 +45,6 @@ export function loadConfig(overrides = {}) {
       env.GEMINI_FALLBACK_MODEL !== undefined
         ? String(env.GEMINI_FALLBACK_MODEL).trim()
         : 'gemini-flash-latest',
-    openaiApiKey: env.OPENAI_API_KEY ? String(env.OPENAI_API_KEY).trim() : '',
-    openaiModel: env.OPENAI_MODEL || 'gpt-4o-mini',
     aiTimeoutMs: Math.max(200, Number(env.AI_TIMEOUT_MS || 8000)),
     aiHealthTtlMs: Math.max(1000, Number(env.AI_HEALTH_TTL_MS || 600000)),
     aiDailyCap: Math.max(1, Number(env.AI_DAILY_CAP || 200)),
@@ -71,7 +69,7 @@ export function loadConfig(overrides = {}) {
 
 /**
  * Validates required environment variables before booting in production.
- * Note: GEMINI_API_KEY and OPENAI_API_KEY are optional — the app must still start without them.
+ * Note: GEMINI_API_KEY is optional — the app must still start without them.
  */
 export function validateProductionEnv(config) {
   if (config.nodeEnv !== 'production') {

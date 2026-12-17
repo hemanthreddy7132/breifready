@@ -35,8 +35,8 @@ async function start() {
     console.log('[DB] DATABASE_URL not set; running without optional Save brief database.');
   }
 
-  if (!config.geminiApiKey && !config.openaiApiKey) {
-    console.log('[AI] No GEMINI_API_KEY or OPENAI_API_KEY set; starting with rule-based extraction only.');
+  if (!config.geminiApiKey) {
+    console.log('[AI] No GEMINI_API_KEY set; starting with rule-based extraction only.');
   }
 
   const { app } = createApp({ config, pool, questionnaireStore });
