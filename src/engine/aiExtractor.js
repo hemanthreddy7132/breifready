@@ -1,5 +1,6 @@
 import { FIXED_DECISIONS } from '../data/decisionList.js';
 import { validateItems } from './validator.js';
+import { validateAiConfirmedContext } from './contextGuard.js';
 
 const VALID_DECISION_KEYS = new Set(FIXED_DECISIONS.map((d) => d.key));
 const VALID_LABELS = new Set(['Confirmed', 'Unclear', 'Missing']);
@@ -73,19 +74,43 @@ export function mergeAiProposals(rawText, ruleAnalysis, rawProposals) {
 
   const aiValidation = validateItems(rawText, novelProposals);
 
-  const combinedItems = [...ruleAnalysis.items, ...aiValidation.items];
+  // Enforce context guard on AI Confirmed items so negated/questioned/hedged/hypothetical
+  // quotes can never bypass validation even if passed directly to mergeAiProposals.
+  let contextRejected = 0;
+  const contextCheckedItems = aiValidation.items.map((item) => {
+    if (item.label === 'Confirmed' && item.verified === true) {
+      const ctx = validateAiConfirmedContext(rawText, item.quote, item.decisionKey);
+      if (!ctx.ok) {
+        contextRejected += 1;
+        return {
+          ...item,
+          label: 'Missing',
+          quote: '',
+          verified: false,
+          validationError: `Quote appears in a ${ctx.reason} context and cannot be marked Confirmed.`,
+          note: `${item.note ? `${item.note} ` : ''}(Moved to Missing: quote appears in a ${ctx.reason} context.)`,
+        };
+      }
+    }
+    return item;
+  });
+
+  const aiVerifiedCount = Math.max(0, aiValidation.stats.verifiedQuotes - contextRejected);
+  const aiFailedCount = aiValidation.stats.failedQuotes + contextRejected;
+
+  const combinedItems = [...ruleAnalysis.items, ...contextCheckedItems];
 
   const totalAttemptedQuotes =
     ruleAnalysis.validatorStats.totalAttemptedQuotes + aiValidation.stats.totalAttemptedQuotes;
   const verifiedQuotes =
-    ruleAnalysis.validatorStats.verifiedQuotes + aiValidation.stats.verifiedQuotes;
+    ruleAnalysis.validatorStats.verifiedQuotes + aiVerifiedCount;
   const failedQuotes =
-    ruleAnalysis.validatorStats.failedQuotes + aiValidation.stats.failedQuotes;
+    ruleAnalysis.validatorStats.failedQuotes + aiFailedCount;
 
   // Upgrade Missing decisions ONLY if an AI item is Confirmed AND verified
   const updatedDecisions = ruleAnalysis.decisions.map((dec) => {
     if (dec.status === 'Confirmed') return dec;
-    const verifiedMatch = aiValidation.items.find(
+    const verifiedMatch = contextCheckedItems.find(
       (it) => it.label === 'Confirmed' && it.verified === true && it.decisionKey === dec.key
     );
     if (!verifiedMatch) return dec;
@@ -110,8 +135,8 @@ export function mergeAiProposals(rawText, ruleAnalysis, rawProposals) {
     },
     aiStats: {
       proposed: rawProposals.length,
-      addedVerified: aiValidation.stats.verifiedQuotes,
-      rejected: aiValidation.stats.failedQuotes,
+      addedVerified: aiVerifiedCount,
+      rejected: aiFailedCount,
     },
   };
 }

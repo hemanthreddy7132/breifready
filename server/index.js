@@ -1,5 +1,6 @@
 import { loadConfig, validateProductionEnv } from './config.js';
 import { cleanupExpiredBriefs, createPool, runMigrations } from './db.js';
+import { getAiConfiguration } from './aiService.js';
 import { createApp } from './app.js';
 import { createPgQuestionnaireStore } from './questionnaireStore.js';
 
@@ -35,8 +36,8 @@ async function start() {
     console.log('[DB] DATABASE_URL not set; running without optional Save brief database.');
   }
 
-  if (!config.geminiApiKey) {
-    console.log('[AI] No GEMINI_API_KEY set; starting with rule-based extraction only.');
+  if (!getAiConfiguration(config).configured) {
+    console.log('[AI] No configured AI provider API key set; starting with rule-based extraction only.');
   }
 
   const { app } = createApp({ config, pool, questionnaireStore });

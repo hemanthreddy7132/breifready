@@ -74,6 +74,9 @@ export function loadConfig(overrides = {}) {
     rateLimitWindowMs: Math.max(1000, Number(env.RATE_LIMIT_WINDOW_MS || 60000)),
     rateLimitGeneralMax: Math.max(1, Number(env.RATE_LIMIT_GENERAL_MAX || 120)),
     rateLimitExtractMax: Math.max(1, Number(env.RATE_LIMIT_EXTRACT_MAX || 10)),
+    briefWriteWindowMs: Math.max(1000, Number(env.BRIEF_WRITE_WINDOW_MS || 3600000)),
+    briefWritePerIp: Math.max(1, Number(env.BRIEF_WRITE_PER_IP || 20)),
+    briefWriteGlobal: Math.max(1, Number(env.BRIEF_WRITE_GLOBAL || 300)),
     briefTtlDays: Math.max(1, Number(env.BRIEF_TTL_DAYS || 30)),
     cleanupIntervalMs: Math.max(1000, Number(env.CLEANUP_INTERVAL_MS || 3600000)),
     // Client questionnaires (Stage 3)

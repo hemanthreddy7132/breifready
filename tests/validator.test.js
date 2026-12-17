@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isExactGroundedQuote, validateItems } from '../src/engine/validator.js';
+import {
+  findQuoteMatches,
+  isExactGroundedQuote,
+  recoverOriginalCasing,
+  validateItems,
+} from '../src/engine/validator.js';
+import { buildHighlightSegments } from '../src/engine/sanitize.js';
 import { analyzeRequest } from '../src/engine/extractor.js';
 import {
   mergeAiProposals,
@@ -175,5 +181,63 @@ describe('Grounding Validator & Optional AI Layer', () => {
     const resErr = await requestAiExtraction(sampleText, { fetchImpl: networkErrorFetch });
     expect(resErr.ok).toBe(false);
     expect(resErr.proposals).toEqual([]);
+  });
+
+  it('recovers exact original casing and highlight offsets with Unicode case-folding expansions like dotted capital İ', () => {
+    const turkishText = 'İstanbul React website for İzmir cafe with 🚀 fast delivery.';
+
+    // Dotted capital İ expands to 2 code units ("i\u0307") on .toLowerCase()
+    expect(isExactGroundedQuote(turkishText, 'react website')).toBe(true);
+    expect(recoverOriginalCasing(turkishText, 'react website')).toBe('React website');
+    expect(recoverOriginalCasing(turkishText, 'i\u0307stanbul')).toBe('İstanbul');
+    expect(recoverOriginalCasing(turkishText, 'i\u0307zmir cafe')).toBe('İzmir cafe');
+    expect(recoverOriginalCasing(turkishText, 'fast delivery')).toBe('fast delivery');
+
+    const matches = findQuoteMatches(turkishText, 'react website');
+    expect(matches).toHaveLength(1);
+    expect(turkishText.slice(matches[0].start, matches[0].end)).toBe('React website');
+
+    // Highlight segments must align to exact original text without offset drift
+    const segments = buildHighlightSegments(turkishText, [
+      { id: 'u1', label: 'Confirmed', quote: 'React website', verified: true },
+      { id: 'u2', label: 'Confirmed', quote: 'İzmir cafe', verified: true },
+      { id: 'u3', label: 'Unclear', quote: 'fast', verified: true },
+    ]);
+    expect(segments.map((s) => s.text).join('')).toBe(turkishText);
+    const highlighted = segments.filter((s) => s.highlighted).map((s) => s.text);
+    expect(highlighted).toEqual(['React website', 'İzmir cafe', 'fast']);
+  });
+
+  it('rejects AI Confirmed proposals whose quotes are negated, questioned, hedged, or hypothetical', () => {
+    const trickyText =
+      'Build a marketing website. We do not need Stripe checkout. Do you provide hosting? Maybe we could add a blog. If we add a mobile app later, would it cost extra? Must be WCAG AA accessible.';
+    const ruleAnalysis = analyzeRequest(trickyText);
+
+    const parsed = parseStrictAiProposals({
+      proposals: [
+        { label: 'Confirmed', title: 'Stripe checkout', quote: 'Stripe checkout', note: 'Negated in text', priority: 'high' },
+        { label: 'Confirmed', title: 'Hosting included', quote: 'provide hosting', note: 'Question in text', priority: 'medium', decisionKey: 'hostingDomain' },
+        { label: 'Confirmed', title: 'Blog feature', quote: 'a blog', note: 'Hedged in text', priority: 'medium', decisionKey: 'featureList' },
+        { label: 'Confirmed', title: 'Mobile app', quote: 'a mobile app', note: 'Hypothetical in text', priority: 'high', decisionKey: 'platform' },
+        { label: 'Confirmed', title: 'Accessibility', quote: 'WCAG AA accessible', note: 'Explicitly required', priority: 'high' },
+      ],
+    });
+
+    const merged = mergeAiProposals(trickyText, ruleAnalysis, parsed);
+
+    const byTitle = (t) => merged.items.find((i) => i.title === t);
+    expect(byTitle('Stripe checkout').label).toBe('Missing');
+    expect(byTitle('Stripe checkout').verified).toBe(false);
+    expect(byTitle('Hosting included').label).toBe('Missing');
+    expect(byTitle('Blog feature').label).toBe('Missing');
+    expect(byTitle('Mobile app').label).toBe('Missing');
+
+    // Genuine affirmative constraint still passes
+    expect(byTitle('Accessibility').label).toBe('Confirmed');
+    expect(byTitle('Accessibility').verified).toBe(true);
+    expect(byTitle('Accessibility').quote).toBe('WCAG AA accessible');
+
+    // Rejected AI Confirmed items must NEVER upgrade Missing decisions
+    expect(merged.decisions.find((d) => d.key === 'hostingDomain').status).toBe('Missing');
   });
 });

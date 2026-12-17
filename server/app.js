@@ -150,6 +150,34 @@ export function createApp({
     },
   });
 
+  const briefWriteLimiters = [
+    rateLimit({
+      windowMs: config.briefWriteWindowMs,
+      limit: config.briefWritePerIp,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      handler: (_req, res) => {
+        res.status(429).json({
+          error: 'Too many briefs saved from this network. Please try again later.',
+          code: 'RATE_LIMITED',
+        });
+      },
+    }),
+    rateLimit({
+      windowMs: config.briefWriteWindowMs,
+      limit: config.briefWriteGlobal,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      keyGenerator: () => 'global',
+      handler: (_req, res) => {
+        res.status(429).json({
+          error: 'Brief saving is busy right now. Please try again later.',
+          code: 'RATE_LIMITED',
+        });
+      },
+    }),
+  ];
+
   app.use('/api', generalLimiter);
 
   // GET /api/health
@@ -196,7 +224,7 @@ export function createApp({
   });
 
   // POST /api/briefs (Save brief)
-  app.post('/api/briefs', async (req, res) => {
+  app.post('/api/briefs', ...briefWriteLimiters, async (req, res) => {
     if (!pool) {
       return res.status(503).json({
         error: 'Saving is currently unavailable (database is not configured). Your local brief remains active.',

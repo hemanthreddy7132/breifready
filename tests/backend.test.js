@@ -812,4 +812,76 @@ describe('BriefReady Backend API (Supertest)', () => {
     const res = await request(app).post('/api/extract').send({ text: 'Build a site.' });
     expect([res.status, res.body.code, res.body.kind]).toEqual([503, 'AI_UNAVAILABLE', 'not-configured']);
   });
+
+  it('POST /api/extract rejects AI Confirmed items that are negated, questioned, hedged, or hypothetical', async () => {
+    const reqText =
+      'Build a React website. We do not need Stripe checkout. Do you provide hosting? Maybe around $5,000. If we add a mobile app later, how much? Must support SSO.';
+    const mockFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    proposals: [
+                      { label: 'Confirmed', title: 'Stripe', quote: 'Stripe checkout', note: 'Negated', priority: 'high' },
+                      { label: 'Confirmed', title: 'Hosting', quote: 'provide hosting', note: 'Question', priority: 'medium', decisionKey: 'hostingDomain' },
+                      { label: 'Confirmed', title: 'Budget', quote: '$5,000', note: 'Hedged', priority: 'high', decisionKey: 'budget' },
+                      { label: 'Confirmed', title: 'Mobile', quote: 'a mobile app', note: 'Hypothetical', priority: 'high', decisionKey: 'platform' },
+                      { label: 'Confirmed', title: 'SSO support', quote: 'support SSO', note: 'Explicitly required', priority: 'high' },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+
+    const { app } = createApp({
+      config: makeTestConfig({ GEMINI_API_KEY: 'test-gemini' }),
+      fetchImpl: mockFetch,
+      enableLogging: false,
+    });
+
+    const res = await request(app).post('/api/extract').send({ text: reqText });
+    expect(res.status).toBe(200);
+    expect(res.body.proposals).toHaveLength(1);
+    expect(res.body.proposals[0].title).toBe('SSO support');
+    expect(res.body.proposals[0].quote).toBe('support SSO');
+    expect(res.body.rejectedCount).toBe(4);
+  });
+
+  it('POST /api/briefs enforces write rate limiting without breaking normal usage', async () => {
+    const pool = createFakePgPool();
+    const { app } = createApp({
+      config: makeTestConfig({
+        BRIEF_WRITE_WINDOW_MS: '60000',
+        BRIEF_WRITE_PER_IP: '2',
+        BRIEF_WRITE_GLOBAL: '10',
+      }),
+      pool,
+      enableLogging: false,
+    });
+
+    const payload = {
+      brief: [{ key: 'deliverable', label: 'Deliverable', value: 'website', confirmed: true }],
+      checklist: [{ id: 'c1', text: 'Deliverable: Website', quote: 'website', done: false }],
+      questions: [],
+      includeOriginalRequest: false,
+    };
+
+    const r1 = await request(app).post('/api/briefs').send(payload);
+    const r2 = await request(app).post('/api/briefs').send(payload);
+    const r3 = await request(app).post('/api/briefs').send(payload);
+
+    expect(r1.status).toBe(201);
+    expect(r2.status).toBe(201);
+    expect(r3.status).toBe(429);
+    expect(r3.body.code).toBe('RATE_LIMITED');
+  });
 });

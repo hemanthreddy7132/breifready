@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { validateItems } from '../src/engine/validator.js';
+import { validateAiConfirmedContext } from '../src/engine/contextGuard.js';
 import { FIXED_DECISIONS } from '../src/data/decisionList.js';
 
 const VALID_DECISION_KEYS = new Set(FIXED_DECISIONS.map((d) => d.key));
@@ -9,6 +10,7 @@ const VALID_PRIORITIES = new Set(['blocking', 'high', 'medium', 'low']);
 const SYSTEM_PROMPT = `You are a strict requirements extractor for BriefReady.
 Extract ONLY additional facts or ambiguities explicitly present in the client request.
 NEVER invent requirements, dates, budgets, or features.
+NEVER mark negated ("no X", "don't need Y"), questioned ("do you provide Z?"), hedged ("maybe", "around", "probably"), or hypothetical ("if we add", "could we") statements as Confirmed.
 Return STRICT JSON ONLY matching:
 {
   "proposals": [
@@ -459,10 +461,22 @@ export async function runVerifiedAiExtraction(
     });
   }
 
-  // Reuse the shared grounding validator on every item
+  // Reuse the shared grounding validator on every item, then enforce context rules on Confirmed items
   const validation = validateItems(requestText, candidates);
-  const verifiedProposals = validation.items.filter((item) => item.verified === true);
-  const rejectedCount = droppedInvalidStructure + validation.stats.failedQuotes;
+  let contextRejected = 0;
+  const verifiedProposals = [];
+  for (const item of validation.items) {
+    if (item.verified !== true) continue;
+    if (item.label === 'Confirmed') {
+      const ctx = validateAiConfirmedContext(requestText, item.quote, item.decisionKey);
+      if (!ctx.ok) {
+        contextRejected += 1;
+        continue;
+      }
+    }
+    verifiedProposals.push(item);
+  }
+  const rejectedCount = droppedInvalidStructure + validation.stats.failedQuotes + contextRejected;
 
   return {
     ok: true,
