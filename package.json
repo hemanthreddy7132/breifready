@@ -21,7 +21,8 @@
     "test:e2e": "playwright test",
     "smoke": "node scripts/smoke.mjs",
     "smoke:deploy": "node scripts/post-deploy-smoke.mjs",
-    "benchmark": "node benchmark/run.mjs"
+    "benchmark": "node benchmark/run.mjs",
+    "check:docker": "node scripts/check-docker-context.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",
