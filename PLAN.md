@@ -1,5 +1,7 @@
 # BriefReady — Implementation Plan
 
+> Historical: the original Round 1 plan, kept unchanged for reference. Some files it names (`api/extract.js`, `server/ai-dev-proxy.mjs`, `npm run dev:ai`) were replaced by the Express API in `server/`; see [ARCHITECTURE.md](ARCHITECTURE.md) for what exists now.
+
 ## 1. File Structure
 
 ```text

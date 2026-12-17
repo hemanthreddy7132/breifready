@@ -31,7 +31,7 @@ This document logs autonomous decisions made during the build so judges and main
 - **Finding** (`npm audit`, 17 Dec 2026, after restoring the test suite): 3 vulnerabilities, all in the Vitest 3 dev-dependency tree — `tinypool <=2.1.1` (critical, 2 advisories counted) and `@vitest/mocker <=4.1.11` (moderate). `npm audit --omit=dev` reports 0.
 - **Decision**: Keep Vitest 3 for now; do not run `npm audit fix --force` (it upgrades to Vitest 4, a breaking major).
 - **Reason**: These packages run only on a developer machine while tests run; they are never installed in the production image (`Dockerfile` uses `npm ci --omit=dev`) or served to users. Upgrading the test runner mid-round risks breaking the 41 restored tests for no user-facing gain.
-- **Follow-up**: Upgrade to Vitest 4 after the final round and re-run the full suite. This note will move to `TESTING.md` when that file is created.
+- **Follow-up**: Upgrade to Vitest 4 after the final round and re-run the full suite. Re-checked at the end of Round 3 (17 Dec 2026): unchanged, and listed in `TESTING.md` under "Dependency audit".
 
 ## 8. Approximate Budgets Are Unclear (rule change, 17 Dec 2026)
 - **Decision**: A budget softened by "around", "about", "roughly" or "approx." (e.g. "around 3k USD") is **Unclear**, not Confirmed. It is shown with its quote and the client is asked to confirm the figure, exactly like an approximate page count ("around 8-10 pages").

@@ -129,6 +129,10 @@ Each change below was made on purpose, shown to make at least one test fail, and
 
 It found and Stage 4 fixed: placeholders at 2.5–3.4:1, white on amber "HIGH" badges (3.2:1), white on the green Save brief button (3.65:1), dark-mode grey text on the client and owner pages (3.7:1), and those pages not following dark mode at all. Other keyboard checks: "Try it in 60 seconds" moves focus to the samples group and Tab reaches the first sample; dialogs and buttons are native `<button>` elements.
 
+## Dependency audit
+
+`npm audit --omit=dev` (everything that ships): **0 vulnerabilities**. `npm audit` including dev tools: 3 (2 critical in `tinypool`, 1 moderate in `@vitest/mocker`), all inside Vitest 3, which runs only on a developer machine and is not in the production image (`npm ci --omit=dev`). Fixing them needs Vitest 4, a breaking upgrade deferred until after the final round (DECISIONS.md section 7).
+
 ## What is not covered
 
 - **Real Gemini in the automated suites.** Unit and e2e tests mock it; only the post-deploy smoke calls the real API.

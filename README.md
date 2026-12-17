@@ -59,9 +59,9 @@ cp .env.example .env
 npm run dev:all
 ```
 
-Open http://localhost:5173. The API runs on http://127.0.0.1:8787 (Vite forwards `/api`). Without a database the header says "Backend: Online (Core only)": saving and questionnaires are disabled with a reason and everything else works. `npm run dev` alone starts only the frontend; the app then runs in local mode.
+Open http://localhost:5173. The API runs on http://127.0.0.1:8787 (Vite forwards `/api`). Without a database the header says "Backend: Online (Core only)": saving and questionnaires are disabled with a reason and everything else works. The copied `.env` points `DATABASE_URL` at the Docker database below; until that runs, the server logs a warning (for example `28P01`, wrong password, if another PostgreSQL already uses port 5432) and starts in Core only. To run without any database, empty `DATABASE_URL` in `.env`. `npm run dev` alone starts only the frontend; the app then runs in local mode.
 
-**Optional database** (Docker): `docker compose up -d postgres` starts PostgreSQL 16 with the user, password and database that `.env.example` already points to. The server applies every migration in `server/migrations/` at start-up; `npm run migrate` applies them on demand.
+**Optional database** (Docker): `docker compose up -d postgres` starts PostgreSQL 16 on port 5432 with the user, password and database that `.env.example` already points to (stop or re-port any other PostgreSQL on 5432 first, or point `DATABASE_URL` at your own server). The server applies every migration in `server/migrations/` at start-up; `npm run migrate` applies them on demand.
 
 **Optional AI**: put a Google AI Studio key in `GEMINI_API_KEY` in `.env` (server only; never in a `VITE_` variable).
 
@@ -151,7 +151,7 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 
 ## AI tools used
 
-- **Coding agent.** Round 3 (all commits on 17 Dec 2026) was written with **Claude Code** (model Claude Opus 5.5); those commits carry a `Co-Authored-By` line. The Round 1–2 code (commits up to 12 Dec 2026) was built with the **Antigravity** AI coding assistant, as disclosed in the Round 2 submission. The benchmark requests and labels were also authored by the agent.
+- **Coding agent.** Round 3 (all commits on 17 Dec 2026) was written with **Claude Code** (model Claude Opus 5.5); those commits carry a `Co-Authored-By` line. The Round 1–2 code (commits up to 12 Dec 2026) was built with the **Antigravity** AI coding assistant, as disclosed in the Round 2 README (commit `a3ef014`). The benchmark requests and labels were also authored by the agent.
 - **At runtime.** Optional AI extraction calls **Google Gemini** from the server (`server/aiService.js`); it is off by default and every result goes through the quote validator.
 
 ## Licence notes
