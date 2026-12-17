@@ -25,18 +25,21 @@ import {
 } from './validation.js';
 import { createPgQuestionnaireStore } from './questionnaireStore.js';
 import { mountQuestionnaireRoutes } from './questionnaires.js';
+import { createPgCloudProjectStore } from './cloudProjectStore.js';
+import { mountCloudProjectRoutes } from './cloudProjects.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_DIST_DIR = path.resolve(__dirname, '../dist');
 
-// Never log tokens: any path segment after briefs/, q/ or owner/ is replaced.
+// Never log tokens: any path segment after briefs/, q/, owner/, or workspace/ is replaced.
 export function maskLogPath(pathStr) {
-  return String(pathStr).replace(/\/(briefs|q|owner)\/[^/]+/g, '/$1/:token');
+  return String(pathStr).replace(/\/(briefs|q|owner|workspace)\/[^/]+/g, '/$1/:token');
 }
 
-const PRIVATE_PAGE = /^\/(?:q|owner)(?:\/|$)/;
+const PRIVATE_PAGE = /^\/(?:q|owner|workspace|pair)(?:\/|$)/;
 const ANSWERS_PATH = /^\/api\/q\/[^/]+\/answers\/?$/;
+const CLOUD_PROJECT_PATH = /^\/api\/(?:projects|workspace|pair)(?:\/|$)/;
 
 function isOriginAllowed(origin, config, req) {
   const normalized = String(origin || '').replace(/\/$/, '');
@@ -62,6 +65,7 @@ export function createApp({
   serveStatic = true,
   staticDir = DEFAULT_DIST_DIR,
   questionnaireStore,
+  cloudProjectStore,
   now,
 } = {}) {
   const config =
@@ -70,6 +74,7 @@ export function createApp({
       : loadConfig(configOverrides);
 
   const qnStore = questionnaireStore !== undefined ? questionnaireStore : pool ? createPgQuestionnaireStore(pool) : null;
+  const cpStore = cloudProjectStore !== undefined ? cloudProjectStore : pool ? createPgCloudProjectStore(pool) : null;
   const app = express();
   const aiTracker = createAiHealthTracker();
   app.disable('x-powered-by');
@@ -106,7 +111,7 @@ export function createApp({
     if (isOriginAllowed(origin, config, req)) {
       return callback(null, {
         origin: true,
-        methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type'],
         maxAge: 600,
       });
@@ -118,9 +123,11 @@ export function createApp({
   };
   app.use('/api', cors(corsOptionsDelegate));
 
-  // JSON body parser with size limit (questionnaire answers use their own, larger limit)
+  // JSON body parser with size limit (questionnaire answers & cloud projects use their own, larger limit)
   const jsonParser = express.json({ limit: config.jsonBodyLimit });
-  app.use((req, res, next) => (ANSWERS_PATH.test(req.path) ? next() : jsonParser(req, res, next)));
+  app.use((req, res, next) =>
+    ANSWERS_PATH.test(req.path) || CLOUD_PROJECT_PATH.test(req.path) ? next() : jsonParser(req, res, next)
+  );
 
   // Rate limiting
   const generalLimiter = rateLimit({
@@ -150,6 +157,34 @@ export function createApp({
     },
   });
 
+  const briefWriteLimiters = [
+    rateLimit({
+      windowMs: config.briefWriteWindowMs,
+      limit: config.briefWritePerIp,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      handler: (_req, res) => {
+        res.status(429).json({
+          error: 'Too many briefs saved from this network. Please try again later.',
+          code: 'RATE_LIMITED',
+        });
+      },
+    }),
+    rateLimit({
+      windowMs: config.briefWriteWindowMs,
+      limit: config.briefWriteGlobal,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      keyGenerator: () => 'global',
+      handler: (_req, res) => {
+        res.status(429).json({
+          error: 'Brief saving is busy right now. Please try again later.',
+          code: 'RATE_LIMITED',
+        });
+      },
+    }),
+  ];
+
   app.use('/api', generalLimiter);
 
   // GET /api/health
@@ -157,12 +192,14 @@ export function createApp({
     const database = await checkDatabaseHealth(pool);
     const ai = await checkAiHealth(config, fetchImpl, aiTracker, { enableLogging });
     const questionnaires = qnStore ? await qnStore.health() : { available: false, reason: 'DATABASE_URL not configured' };
+    const cloudProjects = cpStore ? await cpStore.health() : { available: false, reason: 'DATABASE_URL not configured' };
     res.json({
       status: 'ok',
       version: config.version,
       database,
       ai,
       questionnaires,
+      cloudProjects,
     });
   });
 
@@ -196,7 +233,7 @@ export function createApp({
   });
 
   // POST /api/briefs (Save brief)
-  app.post('/api/briefs', async (req, res) => {
+  app.post('/api/briefs', ...briefWriteLimiters, async (req, res) => {
     if (!pool) {
       return res.status(503).json({
         error: 'Saving is currently unavailable (database is not configured). Your local brief remains active.',
@@ -310,6 +347,9 @@ export function createApp({
 
   // Shareable client questionnaires (Stage 3)
   mountQuestionnaireRoutes(app, { store: qnStore, config, ...(now ? { now } : {}) });
+
+  // Cloud Version History, Client Approvals, Live Workspace & Secure Device Pairing (Round 3)
+  mountCloudProjectRoutes(app, { store: cpStore, config });
 
   // 404 for unknown API routes
   app.use('/api', (_req, res) => {

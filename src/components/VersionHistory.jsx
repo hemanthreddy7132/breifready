@@ -36,6 +36,11 @@ function Cell({ snap }) {
           ))}
         </span>
       )}
+      {snap.manualEdit !== undefined && (
+        <span className="ml-1 rounded bg-blue-50 px-1 text-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
+          edited: {snap.manualEdit}
+        </span>
+      )}
     </div>
   );
 }

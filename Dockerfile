@@ -24,6 +24,7 @@ RUN npm ci --omit=dev
 
 COPY server ./server
 COPY src/engine/validator.js ./src/engine/validator.js
+COPY src/engine/contextGuard.js ./src/engine/contextGuard.js
 COPY src/data/decisionList.js ./src/data/decisionList.js
 COPY src/engine/questionnaireLimits.js ./src/engine/questionnaireLimits.js
 COPY --from=builder /app/dist ./dist

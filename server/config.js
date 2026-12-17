@@ -74,6 +74,9 @@ export function loadConfig(overrides = {}) {
     rateLimitWindowMs: Math.max(1000, Number(env.RATE_LIMIT_WINDOW_MS || 60000)),
     rateLimitGeneralMax: Math.max(1, Number(env.RATE_LIMIT_GENERAL_MAX || 120)),
     rateLimitExtractMax: Math.max(1, Number(env.RATE_LIMIT_EXTRACT_MAX || 10)),
+    briefWriteWindowMs: Math.max(1000, Number(env.BRIEF_WRITE_WINDOW_MS || 3600000)),
+    briefWritePerIp: Math.max(1, Number(env.BRIEF_WRITE_PER_IP || 20)),
+    briefWriteGlobal: Math.max(1, Number(env.BRIEF_WRITE_GLOBAL || 300)),
     briefTtlDays: Math.max(1, Number(env.BRIEF_TTL_DAYS || 30)),
     cleanupIntervalMs: Math.max(1000, Number(env.CLEANUP_INTERVAL_MS || 3600000)),
     // Client questionnaires (Stage 3)
@@ -85,6 +88,13 @@ export function loadConfig(overrides = {}) {
     qnSubmitGlobal: Math.max(1, Number(env.QN_SUBMIT_GLOBAL || 300)),
     qnAnswersBodyLimit: env.QN_ANSWERS_BODY_LIMIT || '512kb',
     qnRetentionDays: Math.max(0, Number(env.QN_RETENTION_DAYS ?? QUESTIONNAIRE_LIMITS.retentionDays)),
+    // Cloud projects & device pairing (Round 3)
+    cloudProjectBodyLimit: env.CLOUD_PROJECT_BODY_LIMIT || '512kb',
+    cloudWritePerIp: Math.max(1, Number(env.CLOUD_WRITE_PER_IP || 60)),
+    cloudWriteGlobal: Math.max(1, Number(env.CLOUD_WRITE_GLOBAL || 600)),
+    clientActionPerIp: Math.max(1, Number(env.CLIENT_ACTION_PER_IP || 20)),
+    pairAttemptPerIp: Math.max(1, Number(env.PAIR_ATTEMPT_PER_IP || 8)),
+    pairAttemptGlobal: Math.max(1, Number(env.PAIR_ATTEMPT_GLOBAL || 60)),
   };
 }
 

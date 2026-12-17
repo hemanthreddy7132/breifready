@@ -167,4 +167,41 @@ test.describe('Client reply loop (Stage 2)', () => {
     await expect(page.getByTestId('active-version-banner')).toHaveCount(0);
     await expect(replyBox(page)).toHaveCount(0);
   });
+
+  test('manual brief edits and custom checklist items survive reply import and restore', async ({ page }) => {
+    await startStoreSample(page);
+
+    // Edit the Budget field manually and add a custom checklist item in version 1
+    await page.locator('#brief-field-budget').fill('$4,500 milestone split');
+    const checklistSection = page.locator('section[aria-labelledby="deliverables-checklist-heading"]');
+    await checklistSection.getByLabel('New deliverable item').fill('Custom handmade packaging photos');
+    await checklistSection.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(checklistSection.locator('input[value="Custom handmade packaging photos"]')).toBeVisible();
+
+    // Accept verified answers from sample reply and create version 2
+    const sec = replySection(page);
+    await sec.getByRole('button', { name: 'Accept all verified answers' }).click();
+    await sec.getByRole('button', { name: /create version 2/ }).click();
+
+    await expect(page.getByTestId('active-version-banner')).toContainText('version 2');
+
+    // Manual brief edit (budget) and custom checklist item must survive into version 2
+    await expect(page.locator('#brief-field-budget')).toHaveValue('$4,500 milestone split');
+    await expect(page.locator('input[value="Custom handmade packaging photos"]')).toBeVisible();
+
+    // Copy Brief reflects both the manual edit and the newly accepted reply answers
+    await page.getByRole('button', { name: 'Copy Brief' }).click();
+    const brief = await clipboard(page);
+    expect(brief).toContain('Budget: $4,500 milestone split');
+    expect(brief).toContain('mugcraft.com');
+
+    // Edit Budget again in version 2, then restore version 1 and verify v1 manual edit returns
+    await page.locator('#brief-field-budget').fill('$5,200 revised in v2');
+    const hist = historySection(page);
+    await hist.getByRole('button', { name: 'View version 1' }).click();
+    await hist.getByRole('button', { name: 'Restore as new version' }).click();
+    await expect(page.getByTestId('active-version-banner')).toContainText('version 3');
+    await expect(page.locator('#brief-field-budget')).toHaveValue('$4,500 milestone split');
+    await expect(page.locator('input[value="Custom handmade packaging photos"]')).toBeVisible();
+  });
 });
