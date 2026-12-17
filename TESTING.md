@@ -25,7 +25,7 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `npm run check:docker` | passed |
 | `npm run smoke` (server without a database) | ALL CHECKS PASSED |
 | `npm run smoke:deploy -- http://127.0.0.1:<port>` against a local server on PostgreSQL | ALL CHECKS PASSED |
-| `npm run smoke:deploy -- https://breifready-28cj.onrender.com` after the Stage 6 deploy (migration 003 run first) | ALL CHECKS PASSED (database, Gemini and questionnaires available; extract returned 4 verified proposals; saved-brief round trip on hashed tokens). The first attempt got a transient Gemini 503 on extract; the next three calls and the rerun passed |
+| `npm run smoke:deploy -- https://breifready-28cj.onrender.com` after the Stage 7 deploy (`AI_PROVIDERS=gemini,groq`) | ALL CHECKS PASSED: database and questionnaires available; Gemini was timing out on production, so **Groq (`openai/gpt-oss-120b`) answered** (4 verified, 0 rejected; a direct extract: 3 verified, 0 rejected, provider `groq`); saved-brief round trip on hashed tokens. The first smoke run hit an instance still starting during the deploy, which listed Gemini only; four later health checks listed both providers |
 | `npm run benchmark` | held-out 93.2% accuracy, 95.5% Confirmed precision; tuning 98.3% / 100% (unchanged by the Stage 6 page-count rule) |
 
 ### Vitest by file
@@ -150,7 +150,7 @@ It found and Stage 4 fixed: placeholders at 2.5–3.4:1, white on amber "HIGH" b
 
 ## What is not covered
 
-- **Real Gemini in the automated suites.** Unit and e2e tests mock it; only the post-deploy smoke calls the real API.
+- **Real AI providers in the automated suites.** Unit and e2e tests mock Gemini and Groq (a run with the real keys loaded and AI hosts blocked made 0 requests); only `npm run ai:live` and the post-deploy smoke call the real APIs.
 - **Other browsers.** Playwright runs Chromium only; Firefox, Safari and real phones were not tested.
 - **Screen readers.** No manual screen-reader pass and no axe-style rule audit; the audit above covers contrast, overflow, focus styles and console errors only.
 - **The Docker image itself.** `check:docker` checks the COPY lines against the import graph; the image is built by Render, not in the tests.

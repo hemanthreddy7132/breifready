@@ -16,6 +16,10 @@ Each item says why it matters and what it depends on. Nothing here is built yet.
 - **Why.** Held-out recall is 77%; users & roles (F1 40%) and content supply (F1 57%) are the weakest decisions (see [benchmark/REPORT.md](benchmark/REPORT.md)).
 - **Depends on.** New labelled examples first (the held-out split must not be used for tuning), then rules for named user groups, "we will send the copy" style responsibilities and platform words such as "web portal".
 
+### More AI providers or a paid tier
+- **Why.** Gemini's free tier timed out on production during the Stage 7 deploy; Groq answered. Both are free tiers whose terms allow keeping submitted text.
+- **Depends on.** A budget for a paid tier with no-training terms, or another provider added to `AI_PROVIDERS` (one adapter in `server/aiService.js`, same validator and tests).
+
 ## Long term
 
 ### A larger, independent benchmark

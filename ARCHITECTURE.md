@@ -171,7 +171,7 @@ sequenceDiagram
 
 - **Quote validator.** One function (`src/engine/validator.js`) is used by the rule engine, the reply matcher, the client-side AI merge and the server's AI service. Nothing is shown as Confirmed or Unclear unless its quote is an exact substring of the text it claims to come from. For imported questionnaire answers the matcher also masks everything outside the client's answers, so a quote cannot borrow the question labels.
 - **Hashed tokens.** Saved-brief, client and owner tokens are 32 random bytes (base64url, 43 characters), never stored by the current code: the database holds their SHA-256 hashes, and a lookup re-checks the hash with `crypto.timingSafeEqual`. An owner token does not work as a client token and vice versa; every questionnaire miss is the same 404. Saved briefs created before migration 003 keep their old plain token column until they expire (at most 30 days); nothing reads it.
-- **Rate limits.** All API calls: 120 per minute per IP. AI extraction: 10 per minute per IP and 200 per day in total. Questionnaires: 20 created per hour per IP (300 in total), 10 submissions per 15 minutes per IP (300 in total).
+- **Rate limits.** All API calls: 120 per minute per IP. AI extraction: 10 requests per minute per IP, and 200 AI provider calls per day across all providers (a request that falls back to Groq counts two). Questionnaires: 20 created per hour per IP (300 in total), 10 submissions per 15 minutes per IP (300 in total).
 - **No indexing.** `/q/` and `/owner/` pages and their API routes send `X-Robots-Tag: noindex, nofollow, noarchive`, `Cache-Control: no-store` and `Referrer-Policy: no-referrer`; `robots.txt` disallows `/q/`, `/owner/` and `/api/`.
 - **No logging of text.** Request logs hold an id, method, path with any token replaced by `:token`, status and duration. Request text, replies, answers and AI output are never logged; AI logs hold only provider, model, upstream status and error type.
 - **Input handling.** JSON body limits (100 kb, answers 512 kb), length limits on every field, control characters removed from answers, a hidden honeypot field, and an answer submission that is one atomic SQL statement (two simultaneous submits store one).
@@ -186,7 +186,8 @@ sequenceDiagram
 | Server asleep (free hosting) | "Waking up the server, the core review already works"; health is retried with back-off for about two minutes, then "The server is not answering" with **Try again**. Client and owner pages wait the same way |
 | Database down or not configured | Save and questionnaire buttons disabled with the reason; client links show "We could not reach the server" with **Try again** |
 | Questionnaire tables missing | 503 "not set up on this server yet" |
-| AI busy, rate-limited, over quota, timed out, malformed or unreachable | One line naming the cause and "Your rule-based review is unchanged."; the review is not touched |
+| First AI provider busy, rate-limited, timed out, unreachable or unreadable | The next provider in `AI_PROVIDERS` is tried (Gemini → Groq) within the 19 s budget; the result names who answered |
+| AI busy, rate-limited, over quota, timed out, malformed or unreachable (every provider) | One line naming the cause and "Your rule-based review is unchanged."; the review is not touched |
 | Expired, revoked or answered questionnaire | A clear page for each state (410 / 409); the owner can still read expired answers for 7 days |
 | A rendering error | "Something went wrong on this page" with **Reload**, and "Start fresh" after a confirmation; no white screen |
 | Browser storage unavailable or full | A message in step 7; the review still works |

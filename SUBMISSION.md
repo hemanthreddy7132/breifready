@@ -21,7 +21,7 @@
 **With the server**
 - **Save brief** to a private link that expires after 30 days (original text only if ticked), with Delete.
 - **Client questionnaire**: private client and owner links, 1–14 day expiry, answers imported into the reply loop.
-- **Optional AI Assist** (Gemini), off by default, consent first, every result validated.
+- **Optional AI Assist** (Google Gemini, falling back to Groq), off by default, consent first naming both providers, every result validated whichever provider answers.
 
 **Reliability**
 - Cold start: "Waking up the server, the core review already works" with automatic retries; "Try again" if it never wakes.
@@ -67,7 +67,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 - **Error screen** with Reload instead of a white screen.
 - **Cold start** handling with automatic retries.
 - **AI failure messages** with the rule-based result kept; a non-JSON reply is no longer treated as "nothing found".
-- **OpenAI path removed** (never tested live); Gemini is the only provider.
+- **OpenAI path removed** (never tested live). Stage 7 then added **Groq** as a second, live-verified provider behind Gemini (below).
 - **Docker check.** `npm run check:docker` catches a file the build imports but the Dockerfile does not copy (the cause of a failed deploy, `8df1047`).
 - **Self-audit fixes (Stage 6).** A judge-style pass on the live site found that a typed request and a client's unsent answers were lost on refresh, and that the two dialogs ignored the keyboard (no focus, no Escape, no Tab trap). All fixed and covered by `e2e/stage6.spec.js`; drafts live in the browser tab only. Saved-brief tokens are now hashed (migration 003) and the project has an MIT `LICENSE`.
 - **No click lost to a refresh.** Reply-loop saves wait 250 ms (and IndexedDB writes are asynchronous), so a refresh right after a click could lose it. Pending saves are now written synchronously to localStorage on `pagehide` and when the tab is hidden, read first on the next load, and replaced by the next normal save; tested by reloading immediately after the click (`e2e/flush.spec.js`).
@@ -81,7 +81,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 - **Tokens are hashed** (not in the original plan): questionnaire tokens from the start, and saved-brief tokens through migration 003, which keeps every existing link working. A database leak does not reveal working links.
 - **Benchmark target metric.** Accuracy became the primary metric (F1 and precision secondary) because about 71% of labels are Missing; the always-Missing reference is printed next to it so the number cannot look better than it is.
 - **Approximate budgets are Unclear.** An older test required "around 3k USD" to be Confirmed; the labelling rule won and the change is recorded in DECISIONS.md section 8.
-- **OpenAI dropped.** The plan allowed Gemini or OpenAI; the OpenAI path was never tested live, so it was removed.
+- **OpenAI dropped, Groq added.** The plan allowed Gemini or OpenAI; the OpenAI path was never tested live, so it was removed. After Gemini's free tier failed live several times, Groq was added as a fallback (a deliberate exception to the feature freeze, DECISIONS.md section 12); its model is `openai/gpt-oss-120b` because the key offers no Llama 3.3 70B model.
 - **Round 2 change, kept:** the planned single serverless proxy became an Express API with optional PostgreSQL, so saving and questionnaires could exist; the core still runs fully in the browser.
 
 ## 6. Known issues and limitations

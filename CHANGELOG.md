@@ -2,7 +2,7 @@
 
 Round 3 changes, newest first. Dates are commit dates; hashes refer to the `round3` branch. All stages are merged into `master` and deployed.
 
-## 17 Dec 2026 — Stage 7: AI provider fallback (on round3; merge after Render has the Groq settings)
+## 17 Dec 2026 — Stage 7: AI provider fallback (deployed; `a5c1f6d`)
 - `AI_PROVIDERS` (e.g. `gemini,groq`): providers tried in order, each with its own key and model; one without a key is skipped. Falls back on 503, 429, timeout, network error or non-JSON output; 9 s per provider when another follows, 19 s in total; the browser waits 25 s.
 - Same strict JSON parsing and quote validator for every provider; the response names the provider and model.
 - Daily cap counts every provider call; health reports each provider, probed at most once per TTL.
@@ -10,6 +10,7 @@ Round 3 changes, newest first. Dates are commit dates; hashes refer to the `roun
 - Groq model `openai/gpt-oss-120b`: no Llama 3.3 70B model is offered to the key (DECISIONS.md section 12).
 - Fix: text typed before the startup restore finished, or right before a refresh, is now saved.
 - Tests: 256 Vitest + 9 node + 35 real-PostgreSQL + 39 Playwright.
+- Live after deploy: smoke passed with Groq answering while Gemini timed out on production. Final docs pass afterwards; then a full freeze.
 
 ## 17 Dec 2026 — Stage 6: self-audit fixes (deployed; migration 003, `ebfb4a7`, `e085d6d`, `edadd05`)
 - **Saved-brief tokens hashed.** Migration 003 adds `briefs.token_hash` (SHA-256), backfills it, and fills it by trigger for rows the previous release writes; the server stores only the hash and re-checks it in constant time. Existing links keep working. DEPLOY.md section 5 has the command, checks and rollback.
@@ -26,7 +27,7 @@ Round 3 changes, newest first. Dates are commit dates; hashes refer to the `roun
 - README, ARCHITECTURE (diagrams, data model, sequences, security, fallbacks, trade-offs), TESTING (final counts, benchmark, mutation checks, audit, gaps), SUBMISSION (Round 3 structure), ROADMAP and this changelog. DEPLOY.md updated for Render + Neon.
 
 ## 17 Dec 2026 — Stage 4: reliability and usability (deployed)
-- Removed the OpenAI path; Gemini is the only AI provider. AI errors carry a `kind` (`0a0919b`).
+- Removed the OpenAI path (Groq was added later, in Stage 7). AI errors carry a `kind` (`0a0919b`).
 - Error screen with Reload instead of a white screen; cold-start banner with automatic retries and "Try again"; one-line AI failure messages that keep the rule-based result; "How it works" strip; retention stated the same way in the create panel, next to the links, on the client form and on the owner view (`c9056b0`, `823b80b`).
 - Export of the brief, checklist and questions as Markdown or plain text (`7684579`).
 - 30-day brief expiry tested on real PostgreSQL rows (`c3fc996`).
