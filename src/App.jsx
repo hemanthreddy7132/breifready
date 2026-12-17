@@ -7,6 +7,7 @@ import { BriefOutputs } from './components/BriefOutputs.jsx';
 import { AiConsentModal } from './components/AiConsentModal.jsx';
 import { SaveBriefModal } from './components/SaveBriefModal.jsx';
 import { Toast } from './components/Toast.jsx';
+import { AccuracyPanel } from './components/AccuracyPanel.jsx';
 import { analyzeRequest } from './engine/extractor.js';
 import { detectProjectType } from './engine/projectDetector.js';
 import {
@@ -501,6 +502,8 @@ export default function App() {
           onDeleteSavedBrief={handleDeleteSavedBrief}
           deletingBrief={deletingBrief}
         />
+
+        <AccuracyPanel />
       </main>
 
       <AiConsentModal
