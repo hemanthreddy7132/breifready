@@ -6,32 +6,16 @@
  * Skipped when TEST_DATABASE_URL is not set. Refuses to run if TEST_DATABASE_URL is the same as
  * DATABASE_URL (from the environment or from .env), so it can never touch the production database.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import dotenv from 'dotenv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createPool, runMigrations } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createPgQuestionnaireStore } from '../server/questionnaireStore.js';
 import { hashQuestionnaireToken } from '../server/questionnaires.js';
+import { assertSafeTestDatabaseUrl, safeTestDatabaseUrl } from './helpers/testDb.js';
 import { defineQuestionnaireApiSuite, makeQnConfig, SAMPLE_QUESTIONS } from './helpers/questionnaireApiSuite.js';
 
-const TEST_URL = (process.env.TEST_DATABASE_URL || '').trim();
-
-export function assertSafeTestDatabaseUrl(testUrl, envUrl, dotenvUrl) {
-  const norm = (u) => String(u || '').trim();
-  if (!norm(testUrl)) return 'TEST_DATABASE_URL is not set.';
-  if (norm(testUrl) === norm(envUrl) || norm(testUrl) === norm(dotenvUrl)) {
-    return 'Refusing to run: TEST_DATABASE_URL is the same as DATABASE_URL. Use a separate test database.';
-  }
-  return null;
-}
-
-const envFile = path.resolve(__dirname, '../.env');
-const dotenvUrl = fs.existsSync(envFile) ? dotenv.parse(fs.readFileSync(envFile)).DATABASE_URL : '';
-const refusal = TEST_URL ? assertSafeTestDatabaseUrl(TEST_URL, process.env.DATABASE_URL, dotenvUrl) : null;
-if (refusal) throw new Error(refusal);
+const TEST_URL = safeTestDatabaseUrl();
 
 describe('TEST_DATABASE_URL safety guard', () => {
   it('refuses a test URL equal to DATABASE_URL (env or .env) and accepts a different one', () => {

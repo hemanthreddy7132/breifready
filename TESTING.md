@@ -9,7 +9,7 @@ $env:DATABASE_URL=''; $env:GEMINI_API_KEY=''
 | Command | What it covers | Result (17 Dec 2026, round3) |
 |---|---|---|
 | `npm test` | Vitest (extractor, guard, validator, benchmark floors, reply loop, questionnaire import, questionnaire API on the in-memory store, backend, Docker context) + node:test client questions | 186 passed, 4 skipped (the real-PostgreSQL cases, which need `TEST_DATABASE_URL`) + 9 node:test passed |
-| `npm run test:pg` | The same questionnaire API suite on **real PostgreSQL**, plus migration 002 shape (tables, indexes, cascade), hashes-only storage and database-down | 26 passed on PostgreSQL 18 (throwaway local cluster) |
+| `npm run test:pg` | The same questionnaire API suite on **real PostgreSQL**, plus migration 002 shape (tables, indexes, cascade), hashes-only storage and database-down; and the **30-day brief expiry** on a real row (loads at 29 days, 404 at 30, cleanup deletes only that row) | 29 passed on PostgreSQL 18 (throwaway local cluster) |
 | `npm run test:e2e` | Playwright on the built app: Round 2 flow, reply loop, questionnaire round trip with separate owner and client browsers | 15 passed with the in-memory store; 15 passed with `TEST_DATABASE_URL` set |
 | `npm run smoke` | Boots the server without a database and probes every endpoint | passed |
 | `npm run build` | Production bundle | passed |

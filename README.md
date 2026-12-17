@@ -56,7 +56,7 @@ npm run build     # Builds production static bundle into dist/
 npm run test:e2e  # Playwright end-to-end tests against the built dist/ bundle
 npm run benchmark # Extractor accuracy benchmark (tuning report + held-out headline)
 npm run check:docker # Fails if the build or server imports a file the Dockerfile does not copy
-npm run test:pg   # Questionnaire API on real PostgreSQL: needs TEST_DATABASE_URL (refuses if it equals DATABASE_URL)
+npm run test:pg   # Questionnaire API + 30-day brief cleanup on real PostgreSQL: needs TEST_DATABASE_URL (refuses if it equals DATABASE_URL)
 ```
 
 ## Extractor Accuracy (Stage 1 benchmark)
