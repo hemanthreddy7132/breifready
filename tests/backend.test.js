@@ -30,6 +30,11 @@ function createFakePgPool({ failQueries = false } = {}) {
         return { rows: [{ '?column?': 1 }], rowCount: 1 };
       }
 
+      // Migration 002 check used by /api/health (questionnaire tables present)
+      if (normalized.startsWith("SELECT to_regclass('public.questionnaires')")) {
+        return { rows: [{ t: 'questionnaires', a: 'questionnaire_answers' }], rowCount: 1 };
+      }
+
       if (normalized.startsWith('INSERT INTO briefs')) {
         const [token, briefJson, checklistJson, questionsJson, originalRequest, expiresAt] = params;
         const row = {
@@ -120,6 +125,7 @@ describe('BriefReady Backend API (Supertest)', () => {
       version: '1.0.0',
       database: { available: true },
       ai: { configured: true, available: true, provider: 'gemini' },
+      questionnaires: { available: true },
     });
   });
 

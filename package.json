@@ -22,7 +22,8 @@
     "smoke": "node scripts/smoke.mjs",
     "smoke:deploy": "node scripts/post-deploy-smoke.mjs",
     "benchmark": "node benchmark/run.mjs",
-    "check:docker": "node scripts/check-docker-context.mjs"
+    "check:docker": "node scripts/check-docker-context.mjs",
+    "test:pg": "vitest run tests/questionnaires.pg.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

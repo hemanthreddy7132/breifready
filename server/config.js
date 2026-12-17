@@ -57,6 +57,15 @@ export function loadConfig(overrides = {}) {
     rateLimitExtractMax: Math.max(1, Number(env.RATE_LIMIT_EXTRACT_MAX || 10)),
     briefTtlDays: Math.max(1, Number(env.BRIEF_TTL_DAYS || 30)),
     cleanupIntervalMs: Math.max(1000, Number(env.CLEANUP_INTERVAL_MS || 3600000)),
+    // Client questionnaires (Stage 3)
+    qnCreateWindowMs: Math.max(1000, Number(env.QN_CREATE_WINDOW_MS || 3600000)),
+    qnCreatePerIp: Math.max(1, Number(env.QN_CREATE_PER_IP || 20)),
+    qnCreateGlobal: Math.max(1, Number(env.QN_CREATE_GLOBAL || 300)),
+    qnSubmitWindowMs: Math.max(1000, Number(env.QN_SUBMIT_WINDOW_MS || 900000)),
+    qnSubmitPerIp: Math.max(1, Number(env.QN_SUBMIT_PER_IP || 10)),
+    qnSubmitGlobal: Math.max(1, Number(env.QN_SUBMIT_GLOBAL || 300)),
+    qnAnswersBodyLimit: env.QN_ANSWERS_BODY_LIMIT || '512kb',
+    qnRetentionDays: Math.max(0, Number(env.QN_RETENTION_DAYS ?? 7)),
   };
 }
 

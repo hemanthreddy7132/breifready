@@ -5,6 +5,7 @@
  *   - the build stage entry points (index.html <script src>, vite.config.js), and
  *   - the runtime entry point (server/index.js),
  * and checks every imported file is inside a path that the matching Dockerfile stage COPYs.
+ * Also checks that public/ (copied into dist/ by Vite, not imported) reaches the build stage.
  * (The Render deploy of 8df1047 failed because benchmark/results.json was imported by the UI
  * but not copied into the build stage.)
  *
@@ -82,6 +83,11 @@ export function checkDockerContext(root, dockerfileText = readFileSync(path.join
     { stage: 'build', copies: build.copies, entries: [...htmlEntries, path.join(root, 'vite.config.js')], extra: ['index.html'] },
     { stage: 'runtime', copies: runtime.copies, entries: [path.join(root, 'server', 'index.js')], extra: [] },
   ];
+
+  // Vite copies public/ into dist/ without any import: the build stage needs it too.
+  if (existsSync(path.join(root, 'public')) && !covered('public', build.copies)) {
+    problems.push('build stage: Vite copies public/ into the build, but the Dockerfile does not COPY public');
+  }
 
   for (const c of checks) {
     const { files, missing } = importGraph(c.entries, root);

@@ -23,17 +23,20 @@ import {
   validateSaveBriefBody,
   validateTokenParam,
 } from './validation.js';
+import { createPgQuestionnaireStore } from './questionnaireStore.js';
+import { mountQuestionnaireRoutes } from './questionnaires.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_DIST_DIR = path.resolve(__dirname, '../dist');
 
-function maskLogPath(pathStr) {
-  if (pathStr.startsWith('/api/briefs/')) {
-    return '/api/briefs/:token';
-  }
-  return pathStr;
+// Never log tokens: any path segment after briefs/, q/ or owner/ is replaced.
+export function maskLogPath(pathStr) {
+  return String(pathStr).replace(/\/(briefs|q|owner)\/[^/]+/g, '/$1/:token');
 }
+
+const PRIVATE_PAGE = /^\/(?:q|owner)(?:\/|$)/;
+const ANSWERS_PATH = /^\/api\/q\/[^/]+\/answers\/?$/;
 
 function isOriginAllowed(origin, config, req) {
   const normalized = String(origin || '').replace(/\/$/, '');
@@ -58,12 +61,15 @@ export function createApp({
   enableLogging = true,
   serveStatic = true,
   staticDir = DEFAULT_DIST_DIR,
+  questionnaireStore,
+  now,
 } = {}) {
   const config =
     configOverrides && typeof configOverrides.port === 'number'
       ? configOverrides
       : loadConfig(configOverrides);
 
+  const qnStore = questionnaireStore !== undefined ? questionnaireStore : pool ? createPgQuestionnaireStore(pool) : null;
   const app = express();
   const aiTracker = createAiHealthTracker();
   app.disable('x-powered-by');
@@ -112,8 +118,9 @@ export function createApp({
   };
   app.use('/api', cors(corsOptionsDelegate));
 
-  // JSON body parser with size limit
-  app.use(express.json({ limit: config.jsonBodyLimit }));
+  // JSON body parser with size limit (questionnaire answers use their own, larger limit)
+  const jsonParser = express.json({ limit: config.jsonBodyLimit });
+  app.use((req, res, next) => (ANSWERS_PATH.test(req.path) ? next() : jsonParser(req, res, next)));
 
   // Rate limiting
   const generalLimiter = rateLimit({
@@ -148,11 +155,13 @@ export function createApp({
   app.get('/api/health', async (_req, res) => {
     const database = await checkDatabaseHealth(pool);
     const ai = await checkAiHealth(config, fetchImpl, aiTracker, { enableLogging });
+    const questionnaires = qnStore ? await qnStore.health() : { available: false, reason: 'DATABASE_URL not configured' };
     res.json({
       status: 'ok',
       version: config.version,
       database,
       ai,
+      questionnaires,
     });
   });
 
@@ -296,6 +305,9 @@ export function createApp({
     }
   });
 
+  // Shareable client questionnaires (Stage 3)
+  mountQuestionnaireRoutes(app, { store: qnStore, config, ...(now ? { now } : {}) });
+
   // 404 for unknown API routes
   app.use('/api', (_req, res) => {
     res.status(404).json({
@@ -306,6 +318,15 @@ export function createApp({
 
   // Serve built static frontend (dist/) + SPA fallback for non-API routes
   const indexHtmlPath = path.join(staticDir, 'index.html');
+  // Client and owner pages carry private tokens: never index, cache or send a referrer.
+  app.use((req, res, next) => {
+    if (PRIVATE_PAGE.test(req.path)) {
+      res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.set('Cache-Control', 'no-store');
+      res.set('Referrer-Policy', 'no-referrer');
+    }
+    next();
+  });
   if (serveStatic && fs.existsSync(indexHtmlPath)) {
     app.use(express.static(staticDir, { index: 'index.html' }));
     app.use((req, res, next) => {

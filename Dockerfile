@@ -8,6 +8,8 @@ RUN npm ci
 
 COPY index.html vite.config.js ./
 COPY src ./src
+# Static files Vite copies into dist/ as-is (robots.txt keeps /q/ and /owner/ out of search engines).
+COPY public ./public
 # The in-app Accuracy panel imports the committed benchmark results at build time.
 COPY benchmark/results.json ./benchmark/results.json
 RUN npm run build
@@ -23,6 +25,7 @@ RUN npm ci --omit=dev
 COPY server ./server
 COPY src/engine/validator.js ./src/engine/validator.js
 COPY src/data/decisionList.js ./src/data/decisionList.js
+COPY src/engine/questionnaireLimits.js ./src/engine/questionnaireLimits.js
 COPY --from=builder /app/dist ./dist
 
 ENV NODE_ENV=production

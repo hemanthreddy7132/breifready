@@ -24,6 +24,20 @@ describe('Dockerfile copies every file the build and server import', () => {
     expect(checkDockerContext(root, noValidator).problems.some((p) => p.startsWith('runtime stage imports src/engine/validator.js'))).toBe(true);
   });
 
+  it('catches public/ (robots.txt) missing from the build stage', () => {
+    const noPublic = dockerfile.replace(/^COPY public .*$/m, '');
+    expect(checkDockerContext(root, noPublic).problems).toContain(
+      'build stage: Vite copies public/ into the build, but the Dockerfile does not COPY public'
+    );
+  });
+
+  it('catches the questionnaire limits module missing from the runtime stage', () => {
+    const noLimits = dockerfile.replace(/^COPY src\/engine\/questionnaireLimits\.js.*$/m, '');
+    expect(checkDockerContext(root, noLimits).problems).toContain(
+      'runtime stage imports src/engine/questionnaireLimits.js, but the Dockerfile does not COPY it into that stage'
+    );
+  });
+
   it('parses COPY sources per stage and skips COPY --from', () => {
     const stages = parseDockerfile('FROM a AS b\nCOPY x y ./\nFROM c\nCOPY --from=b /app/dist ./dist\nCOPY server ./server\n');
     expect(stages.map((s) => s.copies)).toEqual([['x', 'y'], ['server']]);
