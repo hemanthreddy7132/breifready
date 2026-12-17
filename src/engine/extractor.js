@@ -33,7 +33,7 @@ function acceptMatch(text, start, end, ctx) {
   if (!ctx) return true;
   const verdict = checkMatchContext(text, start, end, ctx.key);
   if (verdict.ok) return true;
-  ctx.rejected.push({ key: ctx.key, reason: verdict.reason, start: Math.min(verdict.cueStart, start), end });
+  ctx.rejected.push({ key: ctx.key, reason: verdict.reason, start: Math.min(verdict.cueStart, start), end, matchStart: start });
   return false;
 }
 
@@ -91,7 +91,8 @@ function deliverableFallback(text, ctx) {
     if (m) return { quote: m.quote.trim(), index: m.index };
   }
   // "<modifier> <modifier> app": keep only the modifier words that are not stop words.
-  const appRe = /\b((?:[A-Za-z][\w-]*\s+){1,2})app\b/gi;
+  // "app store(s)" names a store, not the app being built.
+  const appRe = /\b((?:[A-Za-z][\w-]*\s+){1,2})app\b(?!\s+stores?\b)/gi;
   let m;
   while ((m = appRe.exec(text)) !== null) {
     const words = m[1].trim().split(/\s+/);
@@ -118,7 +119,7 @@ const PRODUCT_NOUN = '(?:app|apps|application|web|site|website|platform|dashboar
 
 /** Words that cannot start a modifier ("a", "our", "need", ...). */
 const STOP_WORDS = new Set(
-  'a an the and or with our my your their his her its for of to in on at by from some any no not this that these those need needs want wants like just also new simple small big good nice modern quick custom basic full we i you they it is are be will would should can could hi hello please pls build make create get have has'.split(' ')
+  'a an the and or with our my your their his her its for of to in on at by from some any no not this that these those need needs want wants like just also new simple small big good nice modern quick custom basic full we i you they it is are be will would should can could hi hello please pls build make create get have has both all each every either other same'.split(' ')
 );
 
 /**
@@ -586,6 +587,7 @@ export function analyzeRequest(rawInput) {
         failedQuotes: 0,
         label: '0 of 0 quotes verified',
       },
+      guardRejections: [],
       isEmpty: true,
     };
   }
@@ -828,6 +830,14 @@ export function analyzeRequest(rawInput) {
     items: validatedItems,
     decisions: finalDecisions,
     validatorStats: stats,
+    // Matches the context guard refused (negated / hedged / asked), with exact quotes.
+    // Used by the reply loop to spot "we no longer need X".
+    guardRejections: rejectedMatches.map((r) => ({
+      key: r.key,
+      reason: r.reason,
+      quote: text.slice(r.start, r.end).trim(),
+      match: text.slice(r.matchStart ?? r.start, r.end).trim(),
+    })),
     isEmpty: false,
   };
 }
