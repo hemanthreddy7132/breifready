@@ -20,7 +20,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:deploy": "node scripts/post-deploy-smoke.mjs"
+    "smoke:deploy": "node scripts/post-deploy-smoke.mjs",
+    "benchmark": "node benchmark/run.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",
