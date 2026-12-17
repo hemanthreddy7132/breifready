@@ -8,6 +8,8 @@ RUN npm ci
 
 COPY index.html vite.config.js ./
 COPY src ./src
+# The in-app Accuracy panel imports the committed benchmark results at build time.
+COPY benchmark/results.json ./benchmark/results.json
 RUN npm run build
 
 # Stage 2: Production runtime serving both dist/ and /api/*
