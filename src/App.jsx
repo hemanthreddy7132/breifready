@@ -8,6 +8,22 @@ import { AiConsentModal } from './components/AiConsentModal.jsx';
 import { SaveBriefModal } from './components/SaveBriefModal.jsx';
 import { Toast } from './components/Toast.jsx';
 import { AccuracyPanel } from './components/AccuracyPanel.jsx';
+import { ClientReply } from './components/ClientReply.jsx';
+import { VersionHistory } from './components/VersionHistory.jsx';
+import { SAMPLE_REQUESTS } from './data/sampleRequests.js';
+import { SAMPLE_REPLIES } from './data/sampleReplies.js';
+import { matchReply } from './engine/replyMatcher.js';
+import {
+  applyReply,
+  createChain,
+  findDuplicateReply,
+  latestVersion,
+  restoreVersion,
+  verifyChain,
+  versionOutputs,
+} from './engine/versions.js';
+import { createLocalStore } from './engine/localStore.js';
+import { normalizeInputText } from './engine/sanitize.js';
 import { analyzeRequest } from './engine/extractor.js';
 import { detectProjectType } from './engine/projectDetector.js';
 import {
@@ -65,6 +81,22 @@ export default function App() {
 
   const [toastMessage, setToastMessage] = useState('');
   const skipNextDerivedSyncRef = useRef(false);
+
+  // Client reply loop (Stage 2): versions live in this browser only.
+  const storeRef = useRef(null);
+  if (!storeRef.current) storeRef.current = createLocalStore();
+  const [chain, setChain] = useState(null);
+  const [replyText, setReplyText] = useState('');
+  const [replyDecisions, setReplyDecisions] = useState({});
+  const [replyLabel, setReplyLabel] = useState('');
+  const [storageStatus, setStorageStatus] = useState({ backend: null, error: null });
+  const [applyingReply, setApplyingReply] = useState(false);
+  const applyingRef = useRef(false);
+  // Bumped on "delete"/"new history" so a save already in flight cannot write old data back.
+  const storeGenRef = useRef(0);
+  const [confirmNewHistory, setConfirmNewHistory] = useState(false);
+  const [confirmDeleteLocal, setConfirmDeleteLocal] = useState(false);
+  const [replyAi, setReplyAi] = useState({ loading: false, error: null, proposals: [] });
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -154,6 +186,61 @@ export default function App() {
     };
   }, []);
 
+  // Restore an in-progress reply loop from this browser (refresh mid-flow).
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (new URLSearchParams(window.location.search).get('brief')) return;
+      const res = await storeRef.current.load();
+      if (!active) return;
+      if (!res.ok) {
+        setStorageStatus({ backend: null, error: res.error });
+        return;
+      }
+      setStorageStatus({ backend: res.backend || null, error: null });
+      const checked = res.data ? verifyChain(res.data.chain) : null;
+      if (!checked) return;
+      const draft = res.data.draft && typeof res.data.draft === 'object' ? res.data.draft : {};
+      setRawText(checked.chain.requestText);
+      setChain(checked.chain);
+      setReplyText(typeof draft.replyText === 'string' ? draft.replyText : '');
+      setReplyDecisions(draft.decisions && typeof draft.decisions === 'object' ? draft.decisions : {});
+      setReplyLabel(typeof draft.label === 'string' ? draft.label.slice(0, 60) : '');
+      showToast(
+        checked.dropped
+          ? `Restored your reply history (${checked.dropped} item(s) that failed verification were removed)`
+          : 'Restored your reply history from this browser'
+      );
+    })();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist the reply loop (debounced). Nothing is saved until the reply step is used.
+  useEffect(() => {
+    if (!chain) return undefined;
+    const gen = storeGenRef.current;
+    const t = setTimeout(async () => {
+      if (gen !== storeGenRef.current) return;
+      const res = await storeRef.current.save({
+        schema: 1,
+        chain,
+        draft: { replyText, decisions: replyDecisions, label: replyLabel },
+      });
+      if (gen !== storeGenRef.current) {
+        await storeRef.current.clear();
+        return;
+      }
+      setStorageStatus((prev) => {
+        const next = res.ok ? { backend: res.backend, error: null } : { backend: null, error: res.error };
+        return prev.backend === next.backend && prev.error === next.error ? prev : next;
+      });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [chain, replyText, replyDecisions, replyLabel]);
+
   // Deterministic rule analysis
   const ruleAnalysis = useMemo(() => analyzeRequest(rawText), [rawText]);
 
@@ -166,10 +253,19 @@ export default function App() {
   // Project type detection for Guided Options
   const detectedTypeInfo = useMemo(() => detectProjectType(rawText), [rawText]);
 
-  // Generated brief, checklist, and questions from CONFIRMED details only
+  // Version chain for this request (null until the reply step is used)
+  const normalizedRequest = useMemo(() => normalizeInputText(rawText), [rawText]);
+  const chainMatches = Boolean(chain && chain.requestText === normalizedRequest);
+  const requestEdited = Boolean(chain && !chainMatches);
+  const activeVersion = chainMatches ? latestVersion(chain) : null;
+
+  // Generated brief, checklist, and questions from CONFIRMED details only (latest version if any)
   const derivedOutputs = useMemo(
-    () => buildBriefOutputs(analysis.items, analysis.decisions),
-    [analysis.items, analysis.decisions]
+    () =>
+      activeVersion
+        ? versionOutputs(activeVersion)
+        : buildBriefOutputs(analysis.items, analysis.decisions),
+    [activeVersion, analysis.items, analysis.decisions]
   );
 
   // Editable output state
@@ -191,6 +287,7 @@ export default function App() {
 
   const handleTextChange = (nextText) => {
     setRawText(nextText);
+    setConfirmNewHistory(false);
     setActiveItemId(null);
     setAiProposals([]);
     setAiError(null);
@@ -318,6 +415,156 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
     }
     showToast('Saved brief deleted from server');
+  };
+
+  // ----- Client reply loop -----
+  const hasRequest = !analysis.isEmpty;
+  const matchBase = activeVersion || { items: analysis.items, decisions: analysis.decisions };
+  const replyMatch = useMemo(
+    () =>
+      hasRequest && !requestEdited
+        ? matchReply({ version: matchBase, replyText, openQuestions: questions, aiProposals: replyAi.proposals })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasRequest, requestEdited, activeVersion, analysis, replyText, questions, replyAi.proposals]
+  );
+  const duplicateOf = chainMatches && replyText.trim() ? findDuplicateReply(chain, replyText) : null;
+  const sampleForRequest = SAMPLE_REQUESTS.find((s) => s.text === normalizedRequest);
+  const sampleReply = sampleForRequest ? SAMPLE_REPLIES[sampleForRequest.id] : null;
+
+  const ensureChain = () => {
+    if (chain || analysis.isEmpty) return;
+    // Version 1 has the same content as the current outputs: keep any manual edits.
+    skipNextDerivedSyncRef.current = true;
+    setChain(createChain(rawText, analysis));
+  };
+
+  const handleReplyChange = (text) => {
+    if (requestEdited) return;
+    ensureChain();
+    setReplyText(text);
+    setReplyAi({ loading: false, error: null, proposals: [] });
+  };
+
+  const handleDecide = (id, value) => {
+    setReplyDecisions((prev) => {
+      const next = { ...prev };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      return next;
+    });
+  };
+
+  const handleAcceptAllVerified = () => {
+    if (!replyMatch) return;
+    setReplyDecisions((prev) => {
+      const next = { ...prev };
+      replyMatch.updates.forEach((p) => {
+        if (p.verified) next[p.id] = 'accept';
+      });
+      return next;
+    });
+  };
+
+  const handleRejectAll = () => {
+    if (!replyMatch) return;
+    setReplyDecisions((prev) => {
+      const next = { ...prev };
+      [...replyMatch.updates, ...replyMatch.newScope].forEach((p) => {
+        next[p.id] = 'reject';
+      });
+      replyMatch.changes.forEach((p) => {
+        next[p.id] = 'keep';
+      });
+      return next;
+    });
+  };
+
+  const handleApplyReply = () => {
+    if (applyingRef.current || !chainMatches || !replyMatch) return;
+    applyingRef.current = true;
+    setApplyingReply(true);
+    try {
+      const accepted = new Set(Object.keys(replyDecisions).filter((k) => replyDecisions[k] === 'accept'));
+      const res = applyReply(chain, {
+        replyText,
+        match: replyMatch,
+        accepted,
+        choices: replyDecisions,
+        label: replyLabel,
+      });
+      if (res.error) {
+        const messages = {
+          'duplicate-reply': `This reply was already applied as version ${res.versionNumber}.`,
+          'nothing-accepted': 'Accept at least one verified item first.',
+          'empty-reply': 'Paste the client reply first.',
+        };
+        showToast(messages[res.error] || 'Could not create a version.');
+        return;
+      }
+      setChain(res.chain);
+      setReplyText('');
+      setReplyDecisions({});
+      setReplyLabel('');
+      setReplyAi({ loading: false, error: null, proposals: [] });
+      showToast(`Version ${res.version.number} created — steps 4–6 now show it`);
+    } finally {
+      setApplyingReply(false);
+      setTimeout(() => {
+        applyingRef.current = false;
+      }, 0);
+    }
+  };
+
+  const handleRestoreVersion = (number) => {
+    if (!chainMatches) return;
+    const res = restoreVersion(chain, number);
+    if (res.error) return;
+    setChain(res.chain);
+    showToast(`Version ${number} restored as version ${res.version.number}`);
+  };
+
+  const handleDeleteLocalData = async () => {
+    if (!confirmDeleteLocal) {
+      setConfirmDeleteLocal(true);
+      return;
+    }
+    setConfirmDeleteLocal(false);
+    storeGenRef.current += 1;
+    setChain(null);
+    await storeRef.current.clear();
+    setReplyText('');
+    setReplyDecisions({});
+    setReplyLabel('');
+    setReplyAi({ loading: false, error: null, proposals: [] });
+    showToast('Reply history deleted from this browser');
+  };
+
+  const handleStartNewHistory = async () => {
+    if (!confirmNewHistory) {
+      setConfirmNewHistory(true);
+      return;
+    }
+    setConfirmNewHistory(false);
+    storeGenRef.current += 1;
+    await storeRef.current.clear();
+    setReplyText('');
+    setReplyDecisions({});
+    setReplyLabel('');
+    if (analysis.isEmpty) {
+      setChain(null);
+    } else {
+      skipNextDerivedSyncRef.current = true;
+      setChain(createChain(rawText, analysis));
+    }
+    showToast('Started a new version history for the edited request');
+  };
+
+  const handleRunReplyAi = async () => {
+    if (!aiAvailable || !aiEnabled || !replyText.trim()) return;
+    setReplyAi({ loading: true, error: null, proposals: [] });
+    const res = await extractWithAi(replyText);
+    setReplyAi({ loading: false, error: res.ok ? null : res.error, proposals: res.ok ? res.proposals : [] });
   };
 
   // Editable field handlers
@@ -469,6 +716,17 @@ export default function App() {
         />
 
         {/* 4. Draft brief, 5. Deliverables checklist, 6. Questions for the client */}
+        {activeVersion && activeVersion.number > 1 && (
+          <p
+            role="status"
+            data-testid="active-version-banner"
+            className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100"
+          >
+            Steps 4–6 show <strong>version {activeVersion.number}</strong> ({activeVersion.label}), built only from
+            verified quotes in the request and accepted reply answers. See step 8 for the history.
+          </p>
+        )}
+
         <BriefOutputs
           hasAnalysedContent={hasAnalysedContent}
           briefFields={briefFields}
@@ -501,6 +759,45 @@ export default function App() {
           onCopyPrivateLink={(url) => handleCopyText(url, 'Private link')}
           onDeleteSavedBrief={handleDeleteSavedBrief}
           deletingBrief={deletingBrief}
+        />
+
+        <ClientReply
+          hasRequest={hasRequest}
+          replyText={replyText}
+          onReplyChange={handleReplyChange}
+          sampleReply={sampleReply}
+          onUseSampleReply={() => sampleReply && handleReplyChange(sampleReply.text)}
+          match={replyMatch}
+          decisions={replyDecisions}
+          onDecide={handleDecide}
+          onAcceptAllVerified={handleAcceptAllVerified}
+          onRejectAll={handleRejectAll}
+          label={replyLabel}
+          onLabelChange={setReplyLabel}
+          onApply={handleApplyReply}
+          applying={applyingReply}
+          duplicateOf={duplicateOf}
+          nextVersionNumber={(activeVersion?.number || 1) + 1}
+          requestEdited={requestEdited}
+          onStartNewHistory={handleStartNewHistory}
+          onRestoreOriginalRequest={() => chain && handleTextChange(chain.requestText)}
+          confirmNewHistory={confirmNewHistory}
+          storageStatus={storageStatus}
+          aiAvailable={aiAvailable}
+          aiEnabled={aiEnabled}
+          aiLoading={replyAi.loading}
+          aiError={replyAi.error}
+          onRunReplyAi={handleRunReplyAi}
+        />
+
+        <VersionHistory
+          chain={chainMatches ? chain : null}
+          onRestore={handleRestoreVersion}
+          onCopy={handleCopyText}
+          onDeleteAll={handleDeleteLocalData}
+          confirmDelete={confirmDeleteLocal}
+          onCancelDelete={() => setConfirmDeleteLocal(false)}
+          busy={applyingReply}
         />
 
         <AccuracyPanel />
