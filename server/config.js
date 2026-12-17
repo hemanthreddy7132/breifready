@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { QUESTIONNAIRE_LIMITS } from '../src/engine/questionnaireLimits.js';
 
 export function loadConfig(overrides = {}) {
   const env = { ...process.env, ...overrides };
@@ -63,7 +64,7 @@ export function loadConfig(overrides = {}) {
     qnSubmitPerIp: Math.max(1, Number(env.QN_SUBMIT_PER_IP || 10)),
     qnSubmitGlobal: Math.max(1, Number(env.QN_SUBMIT_GLOBAL || 300)),
     qnAnswersBodyLimit: env.QN_ANSWERS_BODY_LIMIT || '512kb',
-    qnRetentionDays: Math.max(0, Number(env.QN_RETENTION_DAYS ?? 7)),
+    qnRetentionDays: Math.max(0, Number(env.QN_RETENTION_DAYS ?? QUESTIONNAIRE_LIMITS.retentionDays)),
   };
 }
 

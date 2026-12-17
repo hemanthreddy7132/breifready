@@ -201,6 +201,7 @@ export function mountQuestionnaireRoutes(app, { store, config, now = () => Date.
         note: row.note,
         questions: row.questions.map((q) => ({ id: q.id, text: q.text })),
         expiresAt: row.expiresAt,
+        retentionDays: config.qnRetentionDays,
         limits: { answerMax: LIMITS.answerMax },
       });
     })

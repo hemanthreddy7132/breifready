@@ -135,7 +135,8 @@ export function defineQuestionnaireApiSuite(label, makeStore) {
       const { clientToken } = (await create(app)).body;
       const res = await request(app).get(`/api/q/${clientToken}`);
       expect(res.status).toBe(200);
-      expect(Object.keys(res.body).sort()).toEqual(['expiresAt', 'limits', 'note', 'questions', 'title']);
+      expect(Object.keys(res.body).sort()).toEqual(['expiresAt', 'limits', 'note', 'questions', 'retentionDays', 'title']);
+      expect(res.body.retentionDays).toBe(7);
       expect(res.body.questions).toEqual([
         { id: 'q1', text: SAMPLE_QUESTIONS[0].text },
         { id: 'q2', text: SAMPLE_QUESTIONS[1].text },

@@ -3,7 +3,7 @@ import { analyzeRequest } from '../src/engine/extractor.js';
 import { maskOutsideSources, matchReply } from '../src/engine/replyMatcher.js';
 import { applyReply, createChain, latestVersion, versionOutputs } from '../src/engine/versions.js';
 import { buildQuestionnaireReply, DECISION_REPLY_LABELS, labelHintKey } from '../src/engine/questionnaireReply.js';
-import { cleanQuestionnaireText, QUESTIONNAIRE_LIMITS } from '../src/engine/questionnaireLimits.js';
+import { cleanQuestionnaireText, deletionDate, QUESTIONNAIRE_LIMITS, retentionSentence } from '../src/engine/questionnaireLimits.js';
 import { FIXED_DECISIONS } from '../src/data/decisionList.js';
 
 // Written for this file: a request with several open decisions.
@@ -173,5 +173,22 @@ describe('questionnaire text cleaning and limits', () => {
     expect(QUESTIONNAIRE_LIMITS.noteMax).toBe(1000);
     expect(QUESTIONNAIRE_LIMITS.expiryDays).toEqual([1, 3, 7, 14]);
     expect(QUESTIONNAIRE_LIMITS.defaultExpiryDays).toBe(7);
+  });
+});
+
+describe('retention wording', () => {
+  it('states expiry, the 7 extra days and deletion, before and after creating', () => {
+    expect(retentionSentence({ expiryDays: 3 })).toBe(
+      'The link expires after 3 days. After that, the answers stay readable to you (owner link) for 7 more days, then they are deleted.'
+    );
+    expect(retentionSentence({ expiryDays: 1 })).toMatch(/^The link expires after 1 day\. /);
+    const withDates = retentionSentence({ expiresAt: '2027-03-01T12:00:00.000Z', audience: 'client' });
+    expect(withDates).toMatch(/^The link expires on .+2027\. After that, the answers stay readable to the person who sent it for 7 more days, then they are deleted \(by .+2027\)\.$/);
+  });
+
+  it('deletion date is expiry + retention days', () => {
+    expect(deletionDate('2027-03-01T12:00:00.000Z')).toBe('2027-03-08T12:00:00.000Z');
+    expect(deletionDate('2027-03-01T12:00:00.000Z', 2)).toBe('2027-03-03T12:00:00.000Z');
+    expect(QUESTIONNAIRE_LIMITS.retentionDays).toBe(7);
   });
 });
