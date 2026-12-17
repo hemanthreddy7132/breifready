@@ -25,7 +25,7 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `npm run check:docker` | passed |
 | `npm run smoke` (server without a database) | ALL CHECKS PASSED |
 | `npm run smoke:deploy -- http://127.0.0.1:<port>` against a local server on PostgreSQL | ALL CHECKS PASSED |
-| `npm run smoke:deploy -- https://breifready-28cj.onrender.com` after the Stage 4 deploy | ALL CHECKS PASSED (database, Gemini and questionnaires available; extract returned 4 verified proposals) |
+| `npm run smoke:deploy -- https://breifready-28cj.onrender.com` after the Stage 6 deploy (migration 003 run first) | ALL CHECKS PASSED (database, Gemini and questionnaires available; extract returned 4 verified proposals; saved-brief round trip on hashed tokens). The first attempt got a transient Gemini 503 on extract; the next three calls and the rerun passed |
 | `npm run benchmark` | held-out 93.2% accuracy, 95.5% Confirmed precision; tuning 98.3% / 100% (unchanged by the Stage 6 page-count rule) |
 
 ### Vitest by file

@@ -1,8 +1,8 @@
 # Changelog
 
-Round 3 changes, newest first. Dates are commit dates; hashes refer to the `round3` branch. Stages 1–4 are merged into `master` and deployed; Stages 5–6 are on `round3`.
+Round 3 changes, newest first. Dates are commit dates; hashes refer to the `round3` branch. All stages are merged into `master` and deployed.
 
-## 17 Dec 2026 — Stage 6: self-audit fixes (on round3; deploy after migration 003)
+## 17 Dec 2026 — Stage 6: self-audit fixes (deployed; migration 003, `ebfb4a7`, `e085d6d`, `edadd05`)
 - **Saved-brief tokens hashed.** Migration 003 adds `briefs.token_hash` (SHA-256), backfills it, and fills it by trigger for rows the previous release writes; the server stores only the hash and re-checks it in constant time. Existing links keep working. DEPLOY.md section 5 has the command, checks and rollback.
 - **MIT licence** added (`LICENSE`).
 - **Typed request survives a refresh** (this browser tab only); "Start fresh" on the error screen removes it, so a draft cannot cause a crash loop.
