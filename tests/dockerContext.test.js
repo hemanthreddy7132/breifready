@@ -38,6 +38,14 @@ describe('Dockerfile copies every file the build and server import', () => {
     );
   });
 
+  it('a <script src="/theme.js"> served from public/ needs the build stage to copy public/', () => {
+    expect(readFileSync(path.join(root, 'index.html'), 'utf8')).toContain('<script src="/theme.js"></script>');
+    expect(checkDockerContext(root).problems).toEqual([]); // resolved from public/, not reported as missing
+    const noPublic = dockerfile.replace(/^COPY public .*$/m, '');
+    const problems = checkDockerContext(root, noPublic).problems;
+    expect(problems.some((p) => p.includes('public/theme.js'))).toBe(true);
+  });
+
   it('parses COPY sources per stage and skips COPY --from', () => {
     const stages = parseDockerfile('FROM a AS b\nCOPY x y ./\nFROM c\nCOPY --from=b /app/dist ./dist\nCOPY server ./server\n');
     expect(stages.map((s) => s.copies)).toEqual([['x', 'y'], ['server']]);

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header.jsx';
 import { RequestInput } from './components/RequestInput.jsx';
 import { ExtractionReview } from './components/ExtractionReview.jsx';
@@ -131,8 +131,8 @@ export default function App() {
   const [importTitle, setImportTitle] = useState('');
   const [pendingImport, setPendingImport] = useState(null);
 
-  // Sync dark mode class on <html>
-  useEffect(() => {
+  // Sync dark mode class on <html> before paint (public/theme.js sets it first, from the system setting)
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (darkMode) {
       root.classList.add('dark');

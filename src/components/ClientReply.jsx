@@ -52,7 +52,7 @@ function ChoiceButtons({ value, options, onChoose, label }) {
           className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
             value === o.value
               ? o.tone === 'good'
-                ? 'border-emerald-600 bg-emerald-600 text-white'
+                ? 'border-emerald-700 bg-emerald-700 text-white'
                 : 'border-slate-600 bg-slate-600 text-white'
               : 'border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
           }`}

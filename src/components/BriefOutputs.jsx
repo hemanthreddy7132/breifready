@@ -104,7 +104,7 @@ export function BriefOutputs({
               onClick={onOpenSaveModal}
               disabled={!canSave}
               title={canSave ? 'Save brief to an expiring private link' : saveDisabledReason}
-              className="rounded-lg border border-emerald-600 bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400"
+              className="rounded-lg border border-emerald-700 bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400"
             >
               Save brief
             </button>
@@ -288,7 +288,7 @@ export function BriefOutputs({
                       type="button"
                       onClick={() => onRemoveChecklistItem(item.id)}
                       aria-label="Remove deliverable item"
-                      className="rounded px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                      className="rounded px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                     >
                       ✕
                     </button>
@@ -396,7 +396,7 @@ export function BriefOutputs({
                       type="button"
                       onClick={() => onRemoveQuestion(q.id)}
                       aria-label={`Remove question ${index + 1}`}
-                      className="mt-1 rounded px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                      className="mt-1 rounded px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                     >
                       ✕
                     </button>

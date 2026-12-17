@@ -120,9 +120,23 @@ export async function extractWithAi(text, options) {
     };
   }
 
+  if (!Array.isArray(res.data?.proposals)) {
+    // A 200 that is not our JSON (e.g. a proxy's HTML page): an unreadable answer, not "nothing found".
+    return {
+      ok: false,
+      proposals: [],
+      rejectedCount: 0,
+      provider: null,
+      error: 'The AI answer could not be read.',
+      code: 'AI_MALFORMED_JSON',
+      kind: 'bad-json',
+      status: res.status,
+    };
+  }
+
   return {
     ok: true,
-    proposals: Array.isArray(res.data?.proposals) ? res.data.proposals : [],
+    proposals: res.data.proposals,
     rejectedCount: Number(res.data?.rejectedCount || 0),
     provider: res.data?.provider || 'server',
     error: null,

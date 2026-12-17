@@ -12,7 +12,7 @@ const LABEL_BADGES = {
 
 const PRIORITY_BADGES = {
   blocking: 'bg-rose-600 text-white',
-  high: 'bg-amber-600 text-white',
+  high: 'bg-amber-700 text-white',
   medium: 'bg-slate-600 text-white',
   low: 'bg-slate-400 text-slate-950',
 };

@@ -3,13 +3,13 @@ import { buildExport, downloadTextFile } from '../engine/exportBrief.js';
 
 /** Download the brief, checklist and questions in one file. */
 export function ExportBar({ hasAnalysedContent, briefFields, checklist, questions, onExported }) {
-  const lockRef = useRef(false);
+  const lockRef = useRef({}); // per format: Markdown right after plain text still works
 
   const download = (format) => {
-    if (!hasAnalysedContent || lockRef.current) return; // a double click downloads once
-    lockRef.current = true;
+    if (!hasAnalysedContent || lockRef.current[format]) return; // a double click downloads once
+    lockRef.current[format] = true;
     setTimeout(() => {
-      lockRef.current = false;
+      lockRef.current[format] = false;
     }, 800);
     const file = buildExport({ briefFields, checklist, questions }, format);
     downloadTextFile(file);

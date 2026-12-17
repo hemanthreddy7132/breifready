@@ -157,7 +157,7 @@ export default function ClientQuestionnaire({ token }) {
             return (
               <li key={q.id}>
                 <label htmlFor={id} className="block text-sm font-medium">
-                  <span className="mr-1 text-slate-500">{i + 1}.</span>
+                  <span className="mr-1 text-slate-500 dark:text-slate-400">{i + 1}.</span>
                   <span className="whitespace-pre-wrap">{q.text}</span>
                 </label>
                 <textarea
@@ -179,7 +179,7 @@ export default function ClientQuestionnaire({ token }) {
                     />
                     Skip this question
                   </label>
-                  <span id={`${id}-count`} className={value.length > max ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-slate-500'}>
+                  <span id={`${id}-count`} className={value.length > max ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'}>
                     {value.length.toLocaleString()} / {max.toLocaleString()}
                   </span>
                 </div>

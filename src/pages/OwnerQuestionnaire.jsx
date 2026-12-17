@@ -112,7 +112,7 @@ export default function OwnerQuestionnaire({ token }) {
   return (
     <Frame>
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Owner view · keep this link private</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Owner view · keep this link private</p>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-semibold">{data.title}</h1>
           <span data-testid="owner-status" className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusClass}`}>{statusLabel}</span>
@@ -181,8 +181,8 @@ export default function OwnerQuestionnaire({ token }) {
             const a = answersById.get(q.id);
             return (
               <li key={q.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                <p className="text-sm font-medium"><span className="mr-1 text-slate-500">{i + 1}.</span>{q.text}</p>
-                {data.answers && (a ? <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-200">{a}</p> : <p className="mt-1 text-sm italic text-slate-500">Skipped</p>)}
+                <p className="text-sm font-medium"><span className="mr-1 text-slate-500 dark:text-slate-400">{i + 1}.</span>{q.text}</p>
+                {data.answers && (a ? <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-200">{a}</p> : <p className="mt-1 text-sm italic text-slate-500 dark:text-slate-400">Skipped</p>)}
               </li>
             );
           })}

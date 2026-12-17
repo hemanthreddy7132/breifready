@@ -78,7 +78,11 @@ export function checkDockerContext(root, dockerfileText = readFileSync(path.join
   const [build, runtime] = [stages[0], stages[stages.length - 1]];
 
   const html = readFileSync(path.join(root, 'index.html'), 'utf8');
-  const htmlEntries = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => path.join(root, m[1]));
+  // A root-absolute src is either a source file (Vite bundles it) or a file Vite serves from public/.
+  const htmlEntries = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => {
+    const fromPublic = path.join(root, 'public', m[1]);
+    return !existsSync(path.join(root, m[1])) && existsSync(fromPublic) ? fromPublic : path.join(root, m[1]);
+  });
   const checks = [
     { stage: 'build', copies: build.copies, entries: [...htmlEntries, path.join(root, 'vite.config.js')], extra: ['index.html'] },
     { stage: 'runtime', copies: runtime.copies, entries: [path.join(root, 'server', 'index.js')], extra: [] },
