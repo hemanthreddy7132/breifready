@@ -18,6 +18,7 @@ import { aiFailureMessage } from './api/aiMessages.js';
 import { IMPORT_HANDOFF_KEY } from './engine/questionnaireReply.js';
 import { QuestionnaireCreate } from './components/QuestionnaireCreate.jsx';
 import { HowItWorks } from './components/HowItWorks.jsx';
+import { ExportBar } from './components/ExportBar.jsx';
 import {
   applyReply,
   createChain,
@@ -908,6 +909,14 @@ export default function App() {
           onCopyPrivateLink={(url) => handleCopyText(url, 'Private link')}
           onDeleteSavedBrief={handleDeleteSavedBrief}
           deletingBrief={deletingBrief}
+        />
+
+        <ExportBar
+          hasAnalysedContent={hasAnalysedContent}
+          briefFields={briefFields}
+          checklist={checklist}
+          questions={questions}
+          onExported={(name) => showToast(`Downloaded ${name}`)}
         />
 
         <ClientReply
