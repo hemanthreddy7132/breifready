@@ -38,7 +38,7 @@ BriefReady builds into a single Node/Express service where `server/index.js` ser
 | `VITE_API_BASE_URL` | Leave unset / empty | Empty so frontend uses same-origin relative `/api/*` URLs |
 
 4. Click **Deploy Web Service**.
-   - On boot, `server/index.js` validates `DATABASE_URL` and `ALLOWED_ORIGINS`/`RENDER_EXTERNAL_URL`, applies every file in `server/migrations/` in order (`001_create_briefs.sql`, `002_create_questionnaires.sql`; all idempotent) automatically, and listens on `0.0.0.0:$PORT`.
+   - On boot, `server/index.js` validates `DATABASE_URL` and `ALLOWED_ORIGINS`/`RENDER_EXTERNAL_URL`, applies every file in `server/migrations/` in order (`001_create_briefs.sql`, `002_create_questionnaires.sql`, `003_hash_brief_tokens.sql`; all safe to run again) automatically, and listens on `0.0.0.0:$PORT`.
    - Note: Never commit `.env` or put API keys in `VITE_*` variables.
 
 ### Step C — Post-Deploy Smoke Verification
@@ -110,3 +110,31 @@ DROP TABLE IF EXISTS questionnaires;
 ```
 
 Tests never use `DATABASE_URL`. The real-PostgreSQL tests (`npm run test:pg`) and the e2e server use `TEST_DATABASE_URL` only, and refuse to run if it equals `DATABASE_URL` (from the environment or `.env`).
+
+## 5. Migration 003 — hashed saved-brief tokens (Round 3, Stage 6)
+
+`server/migrations/003_hash_brief_tokens.sql` adds `briefs.token_hash` (SHA-256 of the token), fills it for every existing row, adds a trigger that fills it whenever a row is written with a plain token, makes `briefs.token` nullable, and adds a unique index and a check that every row has a 32-byte hash. It is backward compatible with the code deployed before it: that code still writes and reads `briefs.token`, its new rows get a hash from the trigger, and every link saved before or during the deploy keeps working with the new code (tested in `tests/briefTokens.pg.test.js` with the old code's exact SQL). Safe to run more than once.
+
+Run it on the production database **before** merging the code that needs it (the server also applies it at boot, where it is then a no-op). From the repository root on the `round3` branch, in PowerShell:
+
+```powershell
+$env:PROD_DATABASE_URL = '<paste the Neon connection string>'
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" $env:PROD_DATABASE_URL -v ON_ERROR_STOP=1 -f server/migrations/003_hash_brief_tokens.sql
+```
+
+Check it worked (expect `0`: no row without a hash, and the trigger listed):
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" $env:PROD_DATABASE_URL -tAc "SELECT count(*) FROM briefs WHERE token_hash IS NULL"
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" $env:PROD_DATABASE_URL -tAc "SELECT tgname FROM pg_trigger WHERE tgname = 'briefs_fill_token_hash'"
+```
+
+Rows saved before the new code is live keep their plain token in `briefs.token` until they expire (at most 30 days); nothing reads it any more. Rollback, only while the old code is still live (after the new code has saved briefs with `token` NULL, the old code cannot open them):
+
+```sql
+DROP TRIGGER IF EXISTS briefs_fill_token_hash ON briefs;
+DROP FUNCTION IF EXISTS briefs_fill_token_hash();
+ALTER TABLE briefs DROP CONSTRAINT IF EXISTS briefs_token_hash_valid;
+DROP INDEX IF EXISTS idx_briefs_token_hash;
+ALTER TABLE briefs DROP COLUMN IF EXISTS token_hash;
+```

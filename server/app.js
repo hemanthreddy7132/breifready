@@ -257,7 +257,7 @@ export function createApp({
       }
 
       return res.json({
-        token: row.token,
+        token: tokenCheck.token,
         brief: row.brief_json,
         checklist: row.checklist_json,
         questions: row.questions_json || [],

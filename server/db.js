@@ -24,6 +24,14 @@ export function generateBriefToken() {
   return crypto.randomBytes(32).toString('base64url');
 }
 
+/** SHA-256 of the token's UTF-8 bytes: the same value migration 003 computes in SQL. */
+export function hashBriefToken(token) {
+  return crypto.createHash('sha256').update(String(token), 'utf8').digest();
+}
+
+const sameHash = (stored, hash) =>
+  Buffer.isBuffer(stored) && stored.length === hash.length && crypto.timingSafeEqual(stored, hash);
+
 export async function runMigrations(pool) {
   if (!pool) return false;
   const files = (await fs.readdir(MIGRATIONS_DIR))
@@ -56,14 +64,15 @@ export async function saveBriefRecord(pool, { brief, checklist, questions, origi
   const token = generateBriefToken();
   const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000).toISOString();
 
+  // Only the hash is stored (migration 003); the token itself is returned to the user once.
   const sql = `
-    INSERT INTO briefs (token, brief_json, checklist_json, questions_json, original_request, expires_at)
+    INSERT INTO briefs (token_hash, brief_json, checklist_json, questions_json, original_request, expires_at)
     VALUES ($1, $2::jsonb, $3::jsonb, $4::jsonb, $5, $6::timestamptz)
-    RETURNING id, token, created_at, expires_at
+    RETURNING id, created_at, expires_at
   `;
 
   const result = await pool.query(sql, [
-    token,
+    hashBriefToken(token),
     JSON.stringify(brief),
     JSON.stringify(checklist),
     JSON.stringify(questions || []),
@@ -71,27 +80,30 @@ export async function saveBriefRecord(pool, { brief, checklist, questions, origi
     expiresAt,
   ]);
 
-  return result.rows[0];
+  return { ...result.rows[0], token };
 }
 
 export async function getBriefRecordByToken(pool, token) {
+  const hash = hashBriefToken(token);
   const sql = `
-    SELECT id, token, brief_json, checklist_json, questions_json, original_request, created_at, expires_at
+    SELECT id, token_hash, brief_json, checklist_json, questions_json, original_request, created_at, expires_at
     FROM briefs
-    WHERE token = $1 AND expires_at > NOW()
+    WHERE token_hash = $1 AND expires_at > NOW()
     LIMIT 1
   `;
-  const result = await pool.query(sql, [token]);
-  return result.rows[0] || null;
+  const result = await pool.query(sql, [hash]);
+  const row = result.rows[0];
+  // Re-check the hash in constant time (as for questionnaire tokens).
+  return row && sameHash(row.token_hash, hash) ? row : null;
 }
 
 export async function deleteBriefRecordByToken(pool, token) {
   const sql = `
     DELETE FROM briefs
-    WHERE token = $1
+    WHERE token_hash = $1
     RETURNING id
   `;
-  const result = await pool.query(sql, [token]);
+  const result = await pool.query(sql, [hashBriefToken(token)]);
   return result.rows.length > 0;
 }
 

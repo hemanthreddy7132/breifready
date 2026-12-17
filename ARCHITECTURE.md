@@ -40,7 +40,8 @@ flowchart LR
 erDiagram
   briefs {
     bigserial id PK
-    text token "UNIQUE, 32 random bytes, stored as issued"
+    bytea token_hash "UNIQUE, SHA-256 of the 32-byte token"
+    text token "legacy, NULL for new rows (migration 003)"
     jsonb brief_json
     jsonb checklist_json
     jsonb questions_json
@@ -70,7 +71,7 @@ erDiagram
   questionnaires ||--o{ questionnaire_answers : has
 ```
 
-- Migrations: `001_create_briefs.sql`, `002_create_questionnaires.sql`. Both only create objects `IF NOT EXISTS`.
+- Migrations: `001_create_briefs.sql`, `002_create_questionnaires.sql`, `003_hash_brief_tokens.sql`. All are safe to run again. 003 adds `token_hash`, backfills it, and fills it by trigger for any row still written with a plain token, so the code deployed before it keeps working.
 - Cleanup: `DELETE FROM briefs WHERE expires_at <= NOW()`; questionnaires are deleted (answers cascade) once `expires_at` is more than `QN_RETENTION_DAYS` (7) in the past.
 - Questionnaire status, in priority order: revoked > expired > answered > waiting.
 
@@ -158,7 +159,7 @@ sequenceDiagram
 ## Security design
 
 - **Quote validator.** One function (`src/engine/validator.js`) is used by the rule engine, the reply matcher, the client-side AI merge and the server's AI service. Nothing is shown as Confirmed or Unclear unless its quote is an exact substring of the text it claims to come from. For imported questionnaire answers the matcher also masks everything outside the client's answers, so a quote cannot borrow the question labels.
-- **Hashed questionnaire tokens.** Client and owner tokens are 32 random bytes (base64url, 43 characters), never stored: the database holds their SHA-256 hashes, and a lookup re-checks the hash with `crypto.timingSafeEqual`. An owner token does not work as a client token and vice versa; every miss is the same 404.
+- **Hashed tokens.** Saved-brief, client and owner tokens are 32 random bytes (base64url, 43 characters), never stored by the current code: the database holds their SHA-256 hashes, and a lookup re-checks the hash with `crypto.timingSafeEqual`. An owner token does not work as a client token and vice versa; every questionnaire miss is the same 404. Saved briefs created before migration 003 keep their old plain token column until they expire (at most 30 days); nothing reads it.
 - **Rate limits.** All API calls: 120 per minute per IP. AI extraction: 10 per minute per IP and 200 per day in total. Questionnaires: 20 created per hour per IP (300 in total), 10 submissions per 15 minutes per IP (300 in total).
 - **No indexing.** `/q/` and `/owner/` pages and their API routes send `X-Robots-Tag: noindex, nofollow, noarchive`, `Cache-Control: no-store` and `Referrer-Policy: no-referrer`; `robots.txt` disallows `/q/`, `/owner/` and `/api/`.
 - **No logging of text.** Request logs hold an id, method, path with any token replaced by `:token`, status and duration. Request text, replies, answers and AI output are never logged; AI logs hold only provider, model, upstream status and error type.
@@ -186,4 +187,4 @@ sequenceDiagram
 - **Local version history.** Keeps client replies off the server and needs no schema, but history does not follow the user between devices.
 - **Short questionnaire lifetime.** 1–14 days plus 7 days of owner access keeps little client data on the server; owners must import in time.
 - **One service.** Serving the app and API from one origin avoids CORS and keeps deployment to one Render service, but the app shares the API's cold start (mitigated by the local-first design).
-- **Hashing questionnaire tokens, not saved-brief tokens.** Questionnaire tokens were designed in Round 3 with hashing; saved-brief tokens predate it and are stored as issued. Hashing them needs a migration and is on the roadmap.
+- **Migrating saved-brief tokens in place.** Migration 003 hashes them without breaking links: it keeps the old column readable and adds a trigger so the old code can run alongside during the deploy. The cost is a legacy column and a trigger that can be dropped once no pre-003 row remains (30 days after the deploy).

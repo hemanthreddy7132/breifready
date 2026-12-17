@@ -5,7 +5,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.js';
 import { loadConfig, validateProductionEnv } from '../server/config.js';
-import { cleanupExpiredBriefs } from '../server/db.js';
+import { cleanupExpiredBriefs, hashBriefToken } from '../server/db.js';
 
 /**
  * Parameterized in-memory Postgres Pool adapter for testing `server/db.js`
@@ -36,10 +36,13 @@ function createFakePgPool({ failQueries = false } = {}) {
       }
 
       if (normalized.startsWith('INSERT INTO briefs')) {
-        const [token, briefJson, checklistJson, questionsJson, originalRequest, expiresAt] = params;
+        // Migration 003: only the SHA-256 hash of the token is written.
+        if (!normalized.startsWith('INSERT INTO briefs (token_hash,')) throw new Error('briefs insert must write token_hash only');
+        const [tokenHash, briefJson, checklistJson, questionsJson, originalRequest, expiresAt] = params;
         const row = {
           id: nextId++,
-          token,
+          token: null,
+          token_hash: tokenHash,
           brief_json: JSON.parse(briefJson),
           checklist_json: JSON.parse(checklistJson),
           questions_json: JSON.parse(questionsJson),
@@ -51,18 +54,18 @@ function createFakePgPool({ failQueries = false } = {}) {
         return { rows: [row], rowCount: 1 };
       }
 
-      if (normalized.startsWith('SELECT id, token, brief_json')) {
-        const [token] = params;
+      if (normalized.startsWith('SELECT id, token_hash, brief_json')) {
+        const [hash] = params;
         const now = Date.now();
         const found = rows.find(
-          (r) => r.token === token && new Date(r.expires_at).getTime() > now
+          (r) => Buffer.isBuffer(hash) && r.token_hash.equals(hash) && new Date(r.expires_at).getTime() > now
         );
         return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
       }
 
-      if (normalized.startsWith('DELETE FROM briefs WHERE token = $1')) {
-        const [token] = params;
-        const idx = rows.findIndex((r) => r.token === token);
+      if (normalized.startsWith('DELETE FROM briefs WHERE token_hash = $1')) {
+        const [hash] = params;
+        const idx = rows.findIndex((r) => Buffer.isBuffer(hash) && r.token_hash.equals(hash));
         if (idx === -1) return { rows: [], rowCount: 0 };
         const [removed] = rows.splice(idx, 1);
         return { rows: [{ id: removed.id }], rowCount: 1 };
@@ -464,6 +467,11 @@ describe('BriefReady Backend API (Supertest)', () => {
     const saveRes = await request(app).post('/api/briefs').send(payloadWithoutOriginal);
     expect(saveRes.status).toBe(201);
     expect(saveRes.body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+
+    // Only the SHA-256 hash is stored; the token itself never reaches the database.
+    expect(pool.rows[0].token).toBeNull();
+    expect(pool.rows[0].token_hash).toEqual(hashBriefToken(saveRes.body.token));
+    expect(JSON.stringify(pool.rows)).not.toContain(saveRes.body.token);
 
     const loadRes = await request(app).get(`/api/briefs/${saveRes.body.token}`);
     expect(loadRes.status).toBe(200);

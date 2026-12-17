@@ -75,7 +75,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 
 - **Version history lives in the browser**, not in the saved brief. It keeps client replies off the server and needed no schema change; saving it through the private link is on the roadmap.
 - **Questionnaire expiry is 1, 3, 7 or 14 days (default 7), not 30.** A short default suits a one-off set of questions and keeps less client data on the server; the owner can still read answers for 7 days after expiry.
-- **Questionnaire tokens are hashed** (not in the original plan): a database leak does not reveal working links.
+- **Tokens are hashed** (not in the original plan): questionnaire tokens from the start, and saved-brief tokens through migration 003, which keeps every existing link working. A database leak does not reveal working links.
 - **Benchmark target metric.** Accuracy became the primary metric (F1 and precision secondary) because about 71% of labels are Missing; the always-Missing reference is printed next to it so the number cannot look better than it is.
 - **Approximate budgets are Unclear.** An older test required "around 3k USD" to be Confirmed; the labelling rule won and the change is recorded in DECISIONS.md section 8.
 - **OpenAI dropped.** The plan allowed Gemini or OpenAI; the OpenAI path was never tested live, so it was removed.
@@ -86,9 +86,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 - English-only rule extraction; held-out recall is 77%, weakest on users & roles and content supply.
 - Benchmark data written and labelled by the AI agent, not independently.
 - Version history is per browser; questionnaire import needs the browser that holds the request.
-- Saved-brief tokens are stored as issued (questionnaire tokens are hashed).
 - Tested in Chromium only; no screen-reader pass.
-- No `LICENSE` file yet (package.json declares MIT).
 - Free hosting sleeps; the first request can take up to a minute.
 
 ## 7. Links

@@ -134,7 +134,7 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 - **Untrusted text is never HTML.** Requests, replies and answers are rendered as text; tests check that `<script>` in a reply is shown, not run.
 - **Local first.** The review, the reply loop and version history stay in the browser (IndexedDB, falling back to localStorage) until you delete them ("Delete all local data").
 - **Stored on the server only when you ask:** a saved brief (brief, checklist, questions, and the original text only if you tick that box) for 30 days; a questionnaire (title, note, questions) and its answers until 7 days after the link expires. Expired rows are deleted by an hourly cleanup.
-- **Tokens:** 32 random bytes. Questionnaire tokens are stored only as SHA-256 hashes and compared in constant time; saved-brief tokens are stored as issued (see Known limitations). Any unknown or malformed questionnaire token gets the same 404, so a guess reveals nothing.
+- **Tokens:** 32 random bytes. Saved-brief and questionnaire tokens are stored only as SHA-256 hashes and re-checked in constant time, so a copy of the database does not reveal working links. Any unknown or malformed questionnaire token gets the same 404, so a guess reveals nothing.
 - **Server hardening:** `helmet` headers (including a Content-Security-Policy that blocks inline scripts), CORS allowlist, per-IP and global rate limits, body size limits, a honeypot field on the client form. Request logs contain method, path with tokens masked, status and time: never request text, replies or answers.
 - **Private pages** (`/q/…`, `/owner/…`) are sent with `noindex`, `no-store` and `no-referrer`, and `robots.txt` disallows them.
 - **AI is opt-in.** Off by default, enabled only after a consent dialog, and only if the server has a key. The text you send goes to Google's Gemini API; on unpaid API tiers Google's terms allow it to use that content to improve its products, so do not send confidential requests through AI Assist on a free key.
@@ -145,7 +145,6 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 - The benchmark data was written and labelled by the AI coding agent, not by independent people (see [benchmark/README.md](benchmark/README.md)).
 - Version history lives in one browser; it is not part of the Save brief link and does not sync between devices.
 - Importing questionnaire answers into step 7 needs the browser that holds the request; elsewhere the answers wait in step 7 until the request is pasted.
-- Saved-brief tokens are stored in the database as issued, not hashed (questionnaire tokens are hashed).
 - Questionnaires and saving need the database; without it those buttons are disabled with the reason.
 - The free host sleeps when idle; the first request can take up to a minute.
 
@@ -156,6 +155,6 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 
 ## Licence notes
 
-- `package.json` declares the project as **MIT**, but the repository does not contain a `LICENSE` file yet, so the terms are not formally granted until one is added.
+- BriefReady is released under the **MIT License**, Copyright (c) 2026 Ragipindi Hemanth Reddy: see [LICENSE](LICENSE).
 - Direct dependencies are MIT (React, Express, Vite, Tailwind CSS, Vitest, `pg`, `helmet`, `cors`, `express-rate-limit`, `concurrently`, `supertest`), BSD-2-Clause (`dotenv`) and Apache-2.0 (Playwright).
 - Sample requests, sample replies and the benchmark dataset were written for this project.

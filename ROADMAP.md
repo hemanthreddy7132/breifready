@@ -4,17 +4,13 @@ Each item says why it matters and what it depends on. Nothing here is built yet.
 
 ## Near term
 
-### Hash saved-brief tokens
-- **Why.** Questionnaire tokens are stored only as SHA-256 hashes; saved-brief tokens (Round 1) are stored as issued, so a database leak would expose working brief links.
-- **Depends on.** A backward-compatible migration (new hash column, backfill, lookup by hash, then drop the plain column in a later release) and a deploy that runs it before the code that needs it.
+### Drop the legacy plain-token column
+- **Why.** Migration 003 hashes saved-brief tokens but keeps `briefs.token` and a trigger so the old code could run during the deploy. Rows saved before 003 keep their plain token until they expire.
+- **Depends on.** 30 days after migration 003 is live (every pre-003 row expired), a migration 004 that drops the trigger and the `token` column.
 
 ### Version history saved via the private link
 - **Why.** Versions now live in one browser; a freelancer who switches laptop, or wants to share the history with a colleague, loses it. Importing questionnaire answers also needs that same browser.
 - **Depends on.** A migration adding the version chain (request, versions, reply texts) to `briefs`, or a separate table; the same 30-day expiry and delete; re-verification of every stored quote on load, as the browser store already does; a clear consent line, because replies would then be stored on the server.
-
-### Add a LICENSE file
-- **Why.** `package.json` declares MIT but the repository has no licence text, so reuse terms are not formally granted.
-- **Depends on.** The owner's choice of licence and copyright holder.
 
 ### Wider phrasing coverage in English
 - **Why.** Held-out recall is 77%; users & roles (F1 40%) and content supply (F1 57%) are the weakest decisions (see [benchmark/REPORT.md](benchmark/REPORT.md)).

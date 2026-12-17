@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { cleanupExpiredBriefs, createPool, runMigrations } from '../server/db.js';
+import { cleanupExpiredBriefs, createPool, hashBriefToken, runMigrations } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { safeTestDatabaseUrl } from './helpers/testDb.js';
@@ -27,8 +27,8 @@ const PAYLOAD = {
 
 /** Moves a row's timestamps back by `interval`, i.e. that much time has passed for it. */
 const age = (token, interval) =>
-  pool.query(`UPDATE briefs SET created_at = created_at - $2::interval, expires_at = expires_at - $2::interval WHERE token = $1`, [token, interval]);
-const exists = async (token) => (await pool.query('SELECT 1 FROM briefs WHERE token = $1', [token])).rowCount === 1;
+  pool.query(`UPDATE briefs SET created_at = created_at - $2::interval, expires_at = expires_at - $2::interval WHERE token_hash = $1`, [hashBriefToken(token), interval]);
+const exists = async (token) => (await pool.query('SELECT 1 FROM briefs WHERE token_hash = $1', [hashBriefToken(token)])).rowCount === 1;
 
 describe.skipIf(!TEST_URL)('PostgreSQL: 30-day brief expiry and cleanup', () => {
   let app;
@@ -47,7 +47,7 @@ describe.skipIf(!TEST_URL)('PostgreSQL: 30-day brief expiry and cleanup', () => 
   it('a saved brief expires 30 days after it is created', async () => {
     const saved = await request(app).post('/api/briefs').send(PAYLOAD);
     expect(saved.status).toBe(201);
-    const row = (await pool.query(`SELECT EXTRACT(EPOCH FROM (expires_at - created_at)) AS secs FROM briefs WHERE token = $1`, [saved.body.token])).rows[0];
+    const row = (await pool.query(`SELECT EXTRACT(EPOCH FROM (expires_at - created_at)) AS secs FROM briefs WHERE token_hash = $1`, [hashBriefToken(saved.body.token)])).rows[0];
     expect(Math.abs(Number(row.secs) - 30 * 86400)).toBeLessThan(5);
   });
 
