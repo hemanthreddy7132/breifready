@@ -1,4 +1,4 @@
-# BriefReady Benchmark — Labelling Rules (v1.0.0)
+# BriefReady Benchmark — Labelling Rules (v1.1.0)
 
 These rules define the gold labels in [`dataset.json`](dataset.json). They were written **before** any
 extractor change, and labels follow these rules, not what the current extractor outputs. If a rule
@@ -39,6 +39,15 @@ Every quote in `confirmed`, `features`, `unclear` and `notConfirmed` must be an 
    (the named ones still go in `features`).
 6. **Evidence is the shortest phrase that settles the decision.** Several evidence quotes may be
    listed; overlapping any one of them counts as a match.
+7. **F1 — Feature list evidence equals `features`.** When Feature list is Confirmed, its evidence
+   list is exactly the request's `features` list (no feature counted in one and not the other).
+   *Added in v1.1.0 after store-04, pay-03, pay-05, mob-06 and misc-02 had features missing from
+   their Feature list evidence.*
+8. **R1 — Phone-friendly web is responsive web.** "works on phones", "mobile-friendly",
+   "responsive" or similar wording about a site settles **Platform = responsive web**. It is not a
+   separate platform: it never confirms iOS, Android, "both stores" or a mobile app.
+   *Added in v1.1.0; applied to every request (only web-05 uses such wording; its label already
+   followed the rule).*
 
 ## Per-decision rules
 | Decision | Confirmed when the text… | Missing when… |

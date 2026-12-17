@@ -45,6 +45,19 @@ export function checkDataset(dataset) {
       if (!Array.isArray(quotes) || quotes.length === 0) errors.push(`${where} ${key}: needs evidence`);
       (quotes || []).forEach((q) => mustBeSubstring(q, `confirmed.${key}`));
     }
+    // Rule F1: when Feature list is Confirmed, its evidence is exactly the features list.
+    if (r.confirmed?.featureList) {
+      const ev = [...r.confirmed.featureList].sort().join('\u0000');
+      const feats = [...(r.features || [])].sort().join('\u0000');
+      if (ev !== feats) errors.push(`${where} rule F1: confirmed.featureList must equal features`);
+    }
+    // Rule R1: "works on phones" / "mobile-friendly" / "responsive" means responsive web, never iOS/Android.
+    if (/works on phones|mobile[- ]friendly|\bresponsive\b/i.test(r.text || '')) {
+      const platform = (r.confirmed?.platform || []).join(' ');
+      if (/\b(?:iOS|Android|mobile app|both stores)\b/i.test(platform) && !/\b(?:iOS|Android|mobile app|both stores)\b/i.test(r.text.replace(/works on phones|mobile[- ]friendly|responsive/gi, ''))) {
+        errors.push(`${where} rule R1: phone-friendly wording must label Platform as responsive web, not a mobile platform`);
+      }
+    }
     for (const field of ['features', 'unclear', 'notConfirmed']) {
       if (!Array.isArray(r[field])) errors.push(`${where} ${field} must be an array`);
       (r[field] || []).forEach((q) => mustBeSubstring(q, field));

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "rules": "benchmark/LABELLING.md",
   "requests": [
     {
@@ -50,7 +50,8 @@
       "confirmed": { "deliverable": ["website"], "platform": ["works on phones"] },
       "features": [],
       "unclear": ["nothing fancy", "nice", "Maybe 4 or 5 pages"],
-      "notConfirmed": ["4 or 5 pages"]
+      "notConfirmed": ["4 or 5 pages"],
+      "note": "'works on phones' settles Platform as responsive web (rule R1), not a mobile app or iOS/Android."
     },
     {
       "id": "web-06", "split": "tuning", "tags": ["website", "dates"],
@@ -113,7 +114,7 @@
       "text": "Online store with payment gateway and wallet balance for customers. Customers need accounts to see orders. Admin should manage inventory.",
       "confirmed": {
         "deliverable": ["Online store"],
-        "featureList": ["payment gateway", "wallet balance", "manage inventory"],
+        "featureList": ["payment gateway", "wallet balance", "accounts to see orders", "manage inventory"],
         "usersRoles": ["Customers need accounts", "Admin should manage inventory"]
       },
       "features": ["payment gateway", "wallet balance", "accounts to see orders", "manage inventory"],
@@ -184,7 +185,7 @@
       "confirmed": {
         "deliverable": ["remittance app"],
         "platform": ["Android first"],
-        "featureList": ["KYC with a selfie and ID", "admin dashboard"],
+        "featureList": ["sending money", "KYC with a selfie and ID", "admin dashboard"],
         "usersRoles": ["Users must pass KYC", "Compliance team will review flagged transfers"],
         "budget": ["£25,000"]
       },
@@ -206,7 +207,7 @@
       "confirmed": {
         "deliverable": ["escrow payment web app"],
         "platform": ["web app"],
-        "featureList": ["Two-factor authentication"],
+        "featureList": ["Two-factor authentication", "Clients deposit", "freelancers get paid when work is approved"],
         "usersRoles": ["Clients deposit", "freelancers get paid"],
         "definitionOfDone": ["Done when it passes a security audit"]
       },
@@ -281,7 +282,7 @@
       "text": "hi need app for my shop urgent, customer can order food and pay, admin see order. pls tell cost",
       "confirmed": {
         "deliverable": ["app for my shop"],
-        "featureList": ["order food", "pay"],
+        "featureList": ["order food", "pay", "admin see order"],
         "usersRoles": ["customer can order food and pay", "admin see order"]
       },
       "features": ["order food", "pay", "admin see order"],
@@ -696,7 +697,7 @@
       "text": "We need an API only — a REST API for our partners to fetch product prices, documented with OpenAPI. Partners authenticate with API keys. Done when partners can call it from Postman with the docs.",
       "confirmed": {
         "deliverable": ["REST API"],
-        "featureList": ["fetch product prices", "documented with OpenAPI"],
+        "featureList": ["fetch product prices", "documented with OpenAPI", "authenticate with API keys"],
         "usersRoles": ["Partners authenticate with API keys"],
         "definitionOfDone": ["Done when partners can call it from Postman with the docs"]
       },
