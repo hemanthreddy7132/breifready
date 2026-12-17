@@ -68,3 +68,12 @@ This document logs autonomous decisions made during the build so judges and main
 - **Testing without production**: the questionnaire API suite runs on an in-memory store in `npm test` and on real PostgreSQL with `TEST_DATABASE_URL` (`npm run test:pg`); both, and the e2e server, refuse a `TEST_DATABASE_URL` equal to `DATABASE_URL`. The in-memory store is never used by `server/index.js`.
 - **Docker**: the runtime image now also copies `src/engine/questionnaireLimits.js` (shared limits, no imports) and the build stage copies `public/` (robots.txt). `check:docker` checks both.
 
+
+## 11. Reliability and Usability (Stage 4)
+- **Gemini only.** The OpenAI path was never tested live, so it was removed rather than kept as untested code. An `OPENAI_API_KEY` alone no longer enables AI (tested).
+- **AI failures never touch the rule-based result.** The server labels each failure with a `kind` (busy, rate-limited, quota, timeout, bad-json, unavailable, not-configured); the UI shows one line for it. A 200 that is not our JSON is treated as an unreadable answer, not as "AI found nothing".
+- **Cold start is not an error.** Timeouts, network errors and host 502/503/504 are retried with back-off for about two minutes while the page says the core review already works; a definite answer (404, our own `DB_UNAVAILABLE`) is never retried.
+- **Recovery over a white screen.** One error boundary wraps every page; it offers Reload, and "Start fresh" (clear local data) only after a confirmation. No error details are shown or sent.
+- **Retention stated once, everywhere.** `retentionSentence()` builds the same wording for the create panel, the links, the client notice and the owner view, from the same constant the server uses (`QN_RETENTION_DAYS`, default 7), and the client view returns the server's value so the notice cannot drift from what cleanup does.
+- **Export without dependencies.** One Markdown or text file from a Blob; Markdown escapes the client's text.
+- **Theme before paint.** `public/theme.js` (a file, since the CSP forbids inline scripts) applies the system theme on every page, so dark-mode users get no light flash and the client pages follow the theme too.
