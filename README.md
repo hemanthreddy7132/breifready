@@ -25,7 +25,15 @@ npm run dev
 ```
 
 ### 2. Full Stack (Frontend + Express Backend + Optional Postgres)
-1. Create a `.env` file with your local environment variables (see [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for variable names; never commit `.env`).
+1. Copy `.env.example` to `.env` and adjust values if needed (never commit `.env`):
+   - **Bash (macOS / Linux / Git Bash)**:
+     ```bash
+     cp .env.example .env
+     ```
+   - **PowerShell (Windows)**:
+     ```powershell
+     Copy-Item .env.example .env
+     ```
 2. *(Optional)* Start PostgreSQL locally via Docker or point `DATABASE_URL` in `.env` at an existing Postgres instance, then apply migrations:
    ```bash
    docker compose up -d postgres
@@ -38,11 +46,12 @@ npm run dev
    - Frontend: `http://localhost:5173` (proxies `/api/*` to `http://127.0.0.1:8787`)
    - Backend API: `http://127.0.0.1:8787/api/health`
 
-## Build & Preview Commands
+## Testing & Verification Commands
 ```bash
+npm test          # Vitest unit, 14-fixture extractor, validator, and Supertest backend tests
+npm run smoke     # Boots Express server and probes health, extract, and briefs endpoints
 npm run build     # Builds production static bundle into dist/
-npm start         # Runs Express server serving dist/ and /api/*
-npm run preview   # Previews the built frontend locally
+npm run test:e2e  # Playwright end-to-end tests against the built dist/ bundle
 ```
 
 ## Deployment
@@ -59,5 +68,5 @@ See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Doc
 - **AI Assist requires a server key**: When neither `GEMINI_API_KEY` nor `OPENAI_API_KEY` is set on the server, `/api/extract` returns `503` and the UI disables AI Assist cleanly.
 
 ## Disclosure of AI Tools Used
-- **Antigravity AI coding assistant**: Used to design and build the React/Vite/Tailwind frontend, Express backend, PostgreSQL schema/migrations, and deployment/documentation files.
+- **Antigravity AI coding assistant**: Used to design and build the React/Vite/Tailwind frontend, Express backend, PostgreSQL schema/migrations, automated tests (Vitest, Supertest, Playwright), and deployment/documentation files. All tests and builds were executed and verified locally.
 - **Optional Runtime AI Layer**: Supports Gemini or OpenAI strictly server-side (`server/aiService.js`), off by default and gated behind explicit user consent and the local substring validator.
