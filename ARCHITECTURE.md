@@ -81,6 +81,8 @@ erDiagram
 |---|---|---|---|
 | `briefready.replyLoop.v1` | IndexedDB database `briefready` (localStorage if IndexedDB fails) | The request text, every version (items, decisions, reply text, label, time) and the reply draft | "Delete all local data", or "Start a new history" after editing the request |
 | `briefready.questionnaireImport.v1` | localStorage | Answers handed from the owner view to step 7 | Read once by the app, then deleted |
+| `briefready.requestDraft.v1` | sessionStorage (this tab only) | The request typed in step 1, so a refresh does not lose it; not written on `?brief=` pages | Clearing the box, "Delete all local data", "Start fresh" on the error screen, or closing the tab |
+| `briefready.qnDraft.v1:<client token>` | sessionStorage, on the client's own device | The client's unsent answers and skipped questions | Sending the answers, the link being closed or gone, "Start fresh", or closing the tab |
 
 Data read back from storage is re-verified: every reply quote is checked again against the reply it came from, and anything that fails is dropped.
 

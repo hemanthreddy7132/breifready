@@ -1,5 +1,6 @@
 import React from 'react';
 import { createLocalStore } from '../engine/localStore.js';
+import { clearRequestDraft } from '../engine/requestDraft.js';
 
 /** What a person sees instead of a white screen when a page fails to render. */
 export function ErrorFallback({ onReload, onReset, confirmReset, onCancelReset }) {
@@ -73,6 +74,13 @@ export class ErrorBoundary extends React.Component {
       return;
     }
     await createLocalStore().clear();
+    // Unsent drafts too (step 1 request, questionnaire answers): a draft that breaks the page must not come back.
+    clearRequestDraft();
+    try {
+      for (const k of Object.keys(window.sessionStorage)) if (k.startsWith('briefready.qnDraft.v1:')) window.sessionStorage.removeItem(k);
+    } catch {
+      // storage blocked
+    }
     this.reload();
   };
 

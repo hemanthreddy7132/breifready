@@ -1,6 +1,6 @@
 # Testing BriefReady
 
-All numbers below are from the final Round 3 runs on 17 Dec 2026 (branch `round3`, commit 506937a and later docs-only commits), on Windows 11 with Node.js 25 and Chromium from Playwright.
+All numbers below are from the final Round 3 runs on 17 Dec 2026 (branch `round3`, after the Stage 6 self-audit fixes), on Windows 11 with Node.js 25 and Chromium from Playwright.
 
 Run the checks with the secrets blanked, so `.env` cannot supply them (dotenv never overrides a variable that is already set, even to an empty value):
 
@@ -16,17 +16,17 @@ export DATABASE_URL= GEMINI_API_KEY=
 
 | Command | Result |
 |---|---|
-| `npm test` (Vitest) | **220 passed**, 7 skipped (the real-PostgreSQL cases; `test:pg` runs them) |
+| `npm test` (Vitest) | **227 passed**, 13 skipped (the real-PostgreSQL cases; `test:pg` runs them) |
 | `npm test` (node:test, `tests/clientQuestions.node.mjs`) | **9 passed** |
-| `npm run test:pg` (real PostgreSQL 18, throwaway cluster) | **29 passed** |
-| `npm run test:e2e`, in-memory questionnaire store | **25 passed** |
-| `npm run test:e2e` with `TEST_DATABASE_URL` (real PostgreSQL) | **25 passed** |
+| `npm run test:pg` (real PostgreSQL 18, throwaway cluster) | **35 passed** |
+| `npm run test:e2e`, in-memory questionnaire store | **30 passed** |
+| `npm run test:e2e` with `TEST_DATABASE_URL` (real PostgreSQL) | **30 passed** (three runs in a row) |
 | `npm run build` | passed |
 | `npm run check:docker` | passed |
 | `npm run smoke` (server without a database) | ALL CHECKS PASSED |
 | `npm run smoke:deploy -- http://127.0.0.1:<port>` against a local server on PostgreSQL | ALL CHECKS PASSED |
 | `npm run smoke:deploy -- https://breifready-28cj.onrender.com` after the Stage 4 deploy | ALL CHECKS PASSED (database, Gemini and questionnaires available; extract returned 4 verified proposals) |
-| `npm run benchmark` | held-out 93.2% accuracy, 95.5% Confirmed precision (unchanged since the final run) |
+| `npm run benchmark` | held-out 93.2% accuracy, 95.5% Confirmed precision; tuning 98.3% / 100% (unchanged by the Stage 6 page-count rule) |
 
 ### Vitest by file
 
@@ -46,10 +46,12 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `exportBrief.test.js` | 5 | Markdown and text export, escaping, empty outputs, a real review |
 | `validator.test.js` | 5 | Exact-substring grounding |
 | `benchmark.test.js` | 4 | Regression floors per split; `results.json` matches the scorer; targets unchanged |
+| `stage6.test.js` | 7 | Hyphenated page counts ("5-page", hedged, "one-page", "multi-page", validator); the step 1 request draft (write, read, clear, blank, oversized, blocked storage) |
 | `accuracyPanel.test.js` | 3 | In-app Accuracy panel reads the committed results |
 | `benchmarkDataset.test.js` | 1 | Dataset integrity (every gold quote is an exact substring; labelling rules) |
 | `questionnaires.pg.test.js` | 1 (+ 25 with a database) | Guard against using `DATABASE_URL`; with `TEST_DATABASE_URL`: the API suite, migration 002 shape, hashes only, cascade, database down |
 | `briefsCleanup.pg.test.js` | 0 (+ 3 with a database) | 30-day brief expiry on real rows |
+| `briefTokens.pg.test.js` | 0 (+ 6 with a database) | Migration 003 from the pre-003 schema: backfilled hashes equal Node's SHA-256; a link saved before the migration loads and deletes; the previous release's exact SQL still works after it; new rows hold no plain token; wrong token and hash-as-token get 404; schema and constraint |
 
 ### Playwright by file
 
@@ -58,6 +60,7 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `e2e/briefready.spec.js` | 4 | Empty state and 1–6 order, full flow with the backend off, save/delete via the API, database waking up |
 | `e2e/replyLoop.spec.js` | 5 | Sample reply → version 2 → compare → copy; refresh mid-flow; double click and repeated reply; HTML in a reply shown as text; edge cases and "Delete all local data" |
 | `e2e/questionnaire.spec.js` | 6 | Owner and client in separate browsers, import into step 7; reopen, revoke, delete; empty, oversized and double submit; guessed tokens; noindex and robots.txt; backend off |
+| `e2e/stage6.spec.js` | 5 | Typed request survives a refresh and Clear removes it; "Start fresh" ends a crash loop caused by a saved draft; another tab does not get the draft; Save and AI dialogs from the keyboard (focus in, Tab trapped, Escape, focus back); unsent client answers survive a refresh and are dropped once sent |
 | `e2e/stage4.spec.js` | 10 | Error screen, cold start (and never-ending cold start with a fake clock), every AI failure, How it works, export, retention wording, client form waiting through a 502, UI audit in light and dark |
 
 ## Real PostgreSQL without touching production
@@ -117,6 +120,9 @@ Each change below was made on purpose, shown to make at least one test fail, and
 - 30-day cleanup: changing the condition to `expires_at <= NOW() - interval '1 day'`.
 - Error screen: removing the `ErrorBoundary` wrapper from `main.jsx`.
 - AI messages: showing the raw server error instead of the one-line message.
+- Migration 003: removing the backfill (the suite cannot start from the old schema), removing the trigger, or storing the plain token next to the hash.
+- Page counts: removing the hyphen form from the page-count rule.
+- Drafts: not clearing the request draft in "Start fresh"; not saving the client's unsent answers.
 
 ## Accessibility and contrast audit
 
@@ -127,7 +133,7 @@ Each change below was made on purpose, shown to make at least one test fail, and
 - a focusable element whose outline is removed without a ring or border replacement;
 - any console error or uncaught page error.
 
-It found and Stage 4 fixed: placeholders at 2.5–3.4:1, white on amber "HIGH" badges (3.2:1), white on the green Save brief button (3.65:1), dark-mode grey text on the client and owner pages (3.7:1), and those pages not following dark mode at all. Other keyboard checks: "Try it in 60 seconds" moves focus to the samples group and Tab reaches the first sample; dialogs and buttons are native `<button>` elements.
+It found and Stage 4 fixed: placeholders at 2.5–3.4:1, white on amber "HIGH" badges (3.2:1), white on the green Save brief button (3.65:1), dark-mode grey text on the client and owner pages (3.7:1), and those pages not following dark mode at all. Other keyboard checks: "Try it in 60 seconds" moves focus to the samples group and Tab reaches the first sample; buttons are native `<button>` elements. The Stage 6 audit found that the Save brief and AI consent dialogs did not take focus, did not trap Tab and ignored Escape; both now do, and return focus to the button that opened them (`src/components/useModalFocus.js`, tested in `e2e/stage6.spec.js`).
 
 ## Dependency audit
 

@@ -60,7 +60,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 
 ## 4. Other improvements since Round 2
 
-- **Tests restored.** The test suites, scripts and `.env.example` were removed on 12 Dec 2026 (`da758ef`, `904cfec`) and restored on 17 Dec (`5b07e00`); the suite has grown to 220 Vitest + 9 node + 29 real-PostgreSQL + 25 Playwright tests.
+- **Tests restored.** The test suites, scripts and `.env.example` were removed on 12 Dec 2026 (`da758ef`, `904cfec`) and restored on 17 Dec (`5b07e00`); the suite has grown to 227 Vitest + 9 node + 35 real-PostgreSQL + 30 Playwright tests.
 - **Client questions.** One question per open decision with simpler priorities, and both meanings of "fast" asked.
 - **Contrast and dark mode.** An automated audit in both themes and three widths found and fixed placeholder, badge, button and client-page contrast below WCAG AA; client and owner pages now follow dark mode without a light flash.
 - **Export** to Markdown and plain text.
@@ -69,6 +69,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 - **AI failure messages** with the rule-based result kept; a non-JSON reply is no longer treated as "nothing found".
 - **OpenAI path removed** (never tested live); Gemini is the only provider.
 - **Docker check.** `npm run check:docker` catches a file the build imports but the Dockerfile does not copy (the cause of a failed deploy, `8df1047`).
+- **Self-audit fixes (Stage 6).** A judge-style pass on the live site found that a typed request and a client's unsent answers were lost on refresh, and that the two dialogs ignored the keyboard (no focus, no Escape, no Tab trap). All fixed and covered by `e2e/stage6.spec.js`; drafts live in the browser tab only. Saved-brief tokens are now hashed (migration 003) and the project has an MIT `LICENSE`.
 - **Production build fix.** A local `.env` with `NODE_ENV=development` made Vite bundle development React; builds are now always production builds.
 
 ## 5. Changes from the original plan, and why
@@ -83,7 +84,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 
 ## 6. Known issues and limitations
 
-- English-only rule extraction; held-out recall is 77%, weakest on users & roles and content supply.
+- English-only rule extraction; held-out recall is 77%, weakest on users & roles and content supply. The Stage 6 audit also found plainly stated facts it misses: "Timeline 6 months" (no deadline found), "an app for dog walkers" (no deliverable found), and named user groups such as "Trainers can assign plans". These are left for new labelled examples rather than tuned in after the fact.
 - Benchmark data written and labelled by the AI agent, not independently.
 - Version history is per browser; questionnaire import needs the browser that holds the request.
 - Tested in Chromium only; no screen-reader pass.

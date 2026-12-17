@@ -58,6 +58,39 @@ function Message({ state, onRetry }) {
   );
 }
 
+/**
+ * Unsent answers survive a refresh in this tab only (sessionStorage: gone when the tab closes, never
+ * sent anywhere). Only answers to this questionnaire's own question ids are restored.
+ */
+const DRAFT_PREFIX = 'briefready.qnDraft.v1:';
+function readDraft(token, questions) {
+  try {
+    const d = JSON.parse(window.sessionStorage.getItem(DRAFT_PREFIX + token) || 'null');
+    if (!d || typeof d !== 'object') return null;
+    const ids = new Set(questions.map((q) => q.id));
+    const pick = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => ids.has(k) && ok(v)));
+    return { answers: pick(d.answers, (v) => typeof v === 'string' && v.length <= 20000), skipped: pick(d.skipped, (v) => v === true) };
+  } catch {
+    return null;
+  }
+}
+function writeDraft(token, answers, skipped) {
+  try {
+    const any = Object.values(answers).some((v) => v && v.trim()) || Object.values(skipped).some(Boolean);
+    if (any) window.sessionStorage.setItem(DRAFT_PREFIX + token, JSON.stringify({ answers, skipped }));
+    else window.sessionStorage.removeItem(DRAFT_PREFIX + token);
+  } catch {
+    // storage blocked or full: the draft is simply not kept
+  }
+}
+function clearDraft(token) {
+  try {
+    window.sessionStorage.removeItem(DRAFT_PREFIX + token);
+  } catch {
+    // ignore
+  }
+}
+
 export default function ClientQuestionnaire({ token }) {
   usePrivatePage('Questions about your project');
   const [state, setState] = useState(TOKEN_RE.test(token) ? 'loading' : 'notfound');
@@ -84,6 +117,22 @@ export default function ClientQuestionnaire({ token }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Restore unsent answers once the questions are known; keep them while the client types.
+  const draftReadyRef = useRef(false);
+  useEffect(() => {
+    if (state !== 'ready' || !data || draftReadyRef.current) return;
+    draftReadyRef.current = true;
+    const d = readDraft(token, data.questions);
+    if (d) {
+      setAnswers((prev) => ({ ...d.answers, ...prev }));
+      setSkipped((prev) => ({ ...d.skipped, ...prev }));
+    }
+  }, [state, data, token]);
+  useEffect(() => {
+    if (state === 'ready' && draftReadyRef.current) writeDraft(token, answers, skipped);
+    else if (!['ready', 'loading', 'waking', 'server-down'].includes(state)) clearDraft(token); // sent, closed or gone
+  }, [state, answers, skipped, token]);
 
   if (state === 'loading' || state === 'waking') {
     return (
@@ -211,7 +260,7 @@ export default function ClientQuestionnaire({ token }) {
         <p className="mt-5 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400" data-testid="questionnaire-privacy">
           Privacy: your answers go only to the person who sent you this link.{' '}
           {retentionSentence({ expiresAt: data.expiresAt, retentionDays: data.retentionDays ?? QUESTIONNAIRE_LIMITS.retentionDays, audience: 'client' })}{' '}
-          They can delete them sooner. No account, no cookies, no tracking. You can send answers once.
+          They can delete them sooner. No account, no cookies, no tracking. Until you send them, your answers stay only in this browser tab, so a refresh does not lose them. You can send answers once.
         </p>
       </form>
     </Shell>

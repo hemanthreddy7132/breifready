@@ -166,9 +166,10 @@ const DECISION_EXTRACTORS = {
   },
 
   pageCount: (text, ctx) => {
-    // Pattern 1: Explicit count with optional named list, ignoring tentative modifiers (maybe, around, roughly, approx)
+    // Pattern 1: Explicit count with optional named list, ignoring tentative modifiers (maybe, around, roughly, approx).
+    // A digit may also be joined by a hyphen ("5-page website", "a 12-screen app").
     const countRe =
-      /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|single)\s+(?:pages?|screens?|views?)(?:\s*:\s*[^.\n;]+)?/gi;
+      /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|single)(?:\s+|(?<=\d)-)(?:pages?|screens?|views?)\b(?:\s*:\s*[^.\n;]+)?/gi;
     const tentativePrefixRe = /\b(?:maybe|around|roughly|approx(?:imately)?|about)\s*$/i;
     let m;
     while ((m = countRe.exec(text)) !== null) {

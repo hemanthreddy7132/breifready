@@ -1,6 +1,16 @@
 # Changelog
 
-Round 3 changes, newest first. Dates are commit dates; hashes refer to the `round3` branch (merged into `master`).
+Round 3 changes, newest first. Dates are commit dates; hashes refer to the `round3` branch. Stages 1–4 are merged into `master` and deployed; Stages 5–6 are on `round3`.
+
+## 17 Dec 2026 — Stage 6: self-audit fixes (on round3; deploy after migration 003)
+- **Saved-brief tokens hashed.** Migration 003 adds `briefs.token_hash` (SHA-256), backfills it, and fills it by trigger for rows the previous release writes; the server stores only the hash and re-checks it in constant time. Existing links keep working. DEPLOY.md section 5 has the command, checks and rollback.
+- **MIT licence** added (`LICENSE`).
+- **Typed request survives a refresh** (this browser tab only); "Start fresh" on the error screen removes it, so a draft cannot cause a crash loop.
+- **Client's unsent questionnaire answers survive a refresh** (their tab only) and are dropped once sent; the privacy line says so.
+- **Dialogs work from the keyboard.** Save brief and AI consent take focus, trap Tab, close on Escape and return focus.
+- **"5-page website" is an explicit page count** (digit-hyphen form, like the existing "one-page" rule). Benchmark unchanged on both splits.
+- **Request box** has a visible focus ring.
+- Tests: 227 Vitest + 9 node + 35 real-PostgreSQL + 30 Playwright.
 
 ## 17 Dec 2026 — Stage 5: documentation (docs only)
 - README, ARCHITECTURE (diagrams, data model, sequences, security, fallbacks, trade-offs), TESTING (final counts, benchmark, mutation checks, audit, gaps), SUBMISSION (Round 3 structure), ROADMAP and this changelog. DEPLOY.md updated for Render + Neon.

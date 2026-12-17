@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useModalFocus } from './useModalFocus.js';
 
 export function SaveBriefModal({
   open,
@@ -9,11 +10,14 @@ export function SaveBriefModal({
   onCancel,
 }) {
   const [includeOriginal, setIncludeOriginal] = useState(false);
+  const dialogRef = useModalFocus(open, onCancel, { canCancel: !saving });
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="save-brief-modal-title"

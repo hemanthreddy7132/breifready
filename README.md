@@ -106,9 +106,9 @@ export DATABASE_URL= GEMINI_API_KEY=
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (220 tests) and node:test (9 tests): extractor, context guard, validator, benchmark floors, reply loop, questionnaire API on an in-memory store, backend, AI failure handling, export, error screen, cold-start retries, Docker context |
-| `npm run test:pg` | The questionnaire API and the 30-day brief cleanup on **real PostgreSQL** (29 tests). Needs `TEST_DATABASE_URL` pointing to a throwaway database; refuses to run if it equals `DATABASE_URL` |
-| `npm run build` then `npm run test:e2e` | Playwright (25 tests) on the built app. First time only: `npx playwright install chromium` |
+| `npm test` | Vitest (227 tests) and node:test (9 tests): extractor, context guard, validator, benchmark floors, reply loop, questionnaire API on an in-memory store, backend, AI failure handling, export, error screen, cold-start retries, Docker context |
+| `npm run test:pg` | The questionnaire API, the 30-day brief cleanup and migration 003 (hashed brief tokens) on **real PostgreSQL** (35 tests). Needs `TEST_DATABASE_URL` pointing to a throwaway database; refuses to run if it equals `DATABASE_URL` |
+| `npm run build` then `npm run test:e2e` | Playwright (30 tests) on the built app. First time only: `npx playwright install chromium` |
 | `npm run benchmark` | Extractor accuracy on the tuning split, plus held-out headline numbers |
 | `npm run smoke` | Starts the server without a database and probes every endpoint |
 | `npm run check:docker` | Fails if the build or the server imports a file the Dockerfile does not copy |
@@ -132,7 +132,7 @@ The live app is one Render **Web Service** built from the `Dockerfile` (frontend
 
 - **Nothing is invented.** Every Confirmed or Unclear item must be an exact (case-insensitive) part of the text it came from; AI proposals and reply answers pass the same validator.
 - **Untrusted text is never HTML.** Requests, replies and answers are rendered as text; tests check that `<script>` in a reply is shown, not run.
-- **Local first.** The review, the reply loop and version history stay in the browser (IndexedDB, falling back to localStorage) until you delete them ("Delete all local data").
+- **Local first.** The review, the reply loop and version history stay in the browser (IndexedDB, falling back to localStorage) until you delete them ("Delete all local data"). A request you are typing, and a client's unsent questionnaire answers, are kept in that browser tab only (sessionStorage) so a refresh does not lose them; closing the tab drops them.
 - **Stored on the server only when you ask:** a saved brief (brief, checklist, questions, and the original text only if you tick that box) for 30 days; a questionnaire (title, note, questions) and its answers until 7 days after the link expires. Expired rows are deleted by an hourly cleanup.
 - **Tokens:** 32 random bytes. Saved-brief and questionnaire tokens are stored only as SHA-256 hashes and re-checked in constant time, so a copy of the database does not reveal working links. Any unknown or malformed questionnaire token gets the same 404, so a guess reveals nothing.
 - **Server hardening:** `helmet` headers (including a Content-Security-Policy that blocks inline scripts), CORS allowlist, per-IP and global rate limits, body size limits, a honeypot field on the client form. Request logs contain method, path with tokens masked, status and time: never request text, replies or answers.

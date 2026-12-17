@@ -1,10 +1,14 @@
 import React from 'react';
+import { useModalFocus } from './useModalFocus.js';
 
 export function AiConsentModal({ open, onConfirm, onCancel }) {
+  const dialogRef = useModalFocus(open, onCancel);
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="ai-consent-title"

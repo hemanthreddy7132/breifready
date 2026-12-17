@@ -94,7 +94,7 @@ export function RequestInput({
         onChange={(e) => onChange(e.target.value)}
         rows={5}
         placeholder="Example: Hi! We need a modern, clean website built quickly with a few pages and a contact form, etc. Need this ASAP."
-        className="mt-3 w-full resize-y rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-blue-400"
+        className="mt-3 w-full resize-y rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/40 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-blue-400"
       />
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">

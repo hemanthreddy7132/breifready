@@ -39,6 +39,7 @@ import {
   formatQuestionsAsText,
 } from './engine/briefBuilder.js';
 import { mergeAiProposals } from './engine/aiExtractor.js';
+import { clearRequestDraft, readRequestDraft, writeRequestDraft } from './engine/requestDraft.js';
 import {
   deleteBrief,
   extractWithAi,
@@ -123,6 +124,7 @@ export default function App() {
   const applyingRef = useRef(false);
   // Bumped on "delete"/"new history" so a save already in flight cannot write old data back.
   const storeGenRef = useRef(0);
+  const requestDraftReadyRef = useRef(false);
   const [confirmNewHistory, setConfirmNewHistory] = useState(false);
   const [confirmDeleteLocal, setConfirmDeleteLocal] = useState(false);
   const [replyAi, setReplyAi] = useState({ loading: false, error: null, proposals: [] });
@@ -261,6 +263,12 @@ export default function App() {
         setImportSources(validSources(draft.sources));
         setImportTitle(typeof draft.importTitle === 'string' ? draft.importTitle.slice(0, 120) : '');
       }
+      if (!checked) {
+        // No reply history: bring back a request typed before a refresh (this tab only).
+        const typed = readRequestDraft();
+        if (typed) setRawText((prev) => prev || typed);
+      }
+      requestDraftReadyRef.current = true;
       if (handoff && checked) {
         // Answers imported from the owner view go straight into step 7 (nothing is applied).
         setReplyText(handoff.text);
@@ -288,6 +296,14 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep the typed request across a refresh (sessionStorage, this tab only). Not for ?brief= links,
+  // and not before the restore above has run, so the first empty render cannot wipe the draft.
+  useEffect(() => {
+    if (!requestDraftReadyRef.current) return;
+    if (new URLSearchParams(window.location.search).get('brief')) return;
+    writeRequestDraft(rawText);
+  }, [rawText]);
 
   // Persist the reply loop (debounced). Nothing is saved until the reply step is used.
   useEffect(() => {
@@ -642,6 +658,7 @@ export default function App() {
     setReplyDecisions({});
     setReplyLabel('');
     setReplyAi({ loading: false, error: null, proposals: [] });
+    clearRequestDraft();
     showToast('Reply history deleted from this browser');
   };
 
