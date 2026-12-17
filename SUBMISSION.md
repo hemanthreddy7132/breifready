@@ -1,58 +1,97 @@
-# BriefReady — Hackathon Submission
+# BriefReady — Round 3 submission
 
-- **Live Deployed App**: https://breifready-28cj.onrender.com
-- **Source Repository**: https://github.com/hemanthreddy7132/breifready
+- **Live app**: https://breifready-28cj.onrender.com (free hosting: allow up to a minute on the first visit while the server wakes; the core review works at once)
+- **Repository**: https://github.com/hemanthreddy7132/breifready (branch `master`; Round 3 work on `round3`)
+- **Docs**: [README.md](README.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [TESTING.md](TESTING.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) · [DECISIONS.md](DECISIONS.md)
 
-## Round 1 & Core Features Status
+## 1. Complete feature list
 
-| Feature / Requirement | Status | Implementation |
-| --- | --- | --- |
-| Paste one request, side-by-side highlighted original wording | Completed | `RequestInput.jsx`, `HighlightedSource.jsx`, `sanitize.js` |
-| Extract only explicitly stated deliverables, features, constraints, dates, responsibilities | Completed | `src/engine/extractor.js` |
-| Label Confirmed / Unclear / Missing with verbatim quotes | Completed | `extractor.js`, `ExtractionReview.jsx` |
-| Flag vague terms (`modern`, `simple`, `clean`, `ASAP`, `quickly`, `fast`, `professional`, `user-friendly`, etc.) as Unclear | Completed | `src/data/vagueWords.js` |
-| Fixed 12-decision check (`Confirmed` or `Missing`) | Completed | `src/data/decisionList.js`, `ExtractionReview.jsx` |
-| Editable Draft Brief (`"To be confirmed"` for unresolved fields) | Completed | `src/engine/briefBuilder.js`, `BriefOutputs.jsx` |
-| Editable Deliverables Checklist from Confirmed details only | Completed | `briefBuilder.js`, `BriefOutputs.jsx` |
-| Editable Prioritized Client Questions (blocking first) + 1-click Copy | Completed | `briefBuilder.js`, `BriefOutputs.jsx` |
-| Quote grounding validator + `"N of N quotes verified"` | Completed | `src/engine/validator.js`, `Header.jsx`, `ExtractionReview.jsx` |
-| Guided options by 5 project types + `"Chosen by user"` + page/screen count | Completed | `src/data/optionMenus.js`, `projectDetector.js`, `GuidedOptions.jsx` |
-| Optional AI extraction layer (OFF by default, consent, server-side key, validator-gated) | Completed | `server/aiService.js`, `AiConsentModal.jsx`, `src/api/client.js` |
-| Security: untrusted text escaped, no HTML injection, zero hardcoded secrets | Completed | `sanitize.js`, `helmet`, restricted `cors`, `express-rate-limit` |
-| Additive Backend API + Optional PostgreSQL `"Save brief"` (30-day TTL) | Completed | `server/app.js`, `server/db.js`, `server/migrations/001_create_briefs.sql` |
+**Core (no login, works in the browser without the server)**
+- Paste one request, or one click on four samples; the original is shown with **Confirmed** (green) and **Unclear** (amber) highlights.
+- Every Confirmed and Unclear item quotes the client exactly; a validator rejects any quote that is not an exact (case-insensitive) part of the text, and the header shows "N of N quotes verified".
+- Vague words (modern, simple, ASAP, fast, …) are flagged Unclear; hedged, negated or asked values ("maybe", "we do not need", "Do you provide hosting?") are never Confirmed.
+- The fixed 12-decision check: deliverable, platform, number of pages or screens, feature list, deadline, budget, who supplies content, design style, hosting and domain, users and roles, definition of done, number of revisions.
+- Suggested options for five project types, kept apart as "Chosen by user", with a page/screen count.
+- Editable draft brief ("To be confirmed" for open fields), deliverables checklist (Confirmed only) and one question per open decision, blocking first; one-click copy.
+- **Client reply loop** (step 7) and **version history** (step 8), stored in this browser.
+- **Export** of the brief, checklist and questions as Markdown or plain text.
+- An in-app accuracy panel ("How accurate is the extractor?") showing the benchmark results.
+- "How it works" strip with a 60-second sample path; light and dark themes.
 
-## Completed Features
-- **Zero-Login Core Workflow (Works Offline)**: Paste one client request, inspect side-by-side highlighted quotes (`Confirmed` vs `Unclear`), review all 12 fixed decisions (`Confirmed` or `Missing`), edit the generated Draft Brief (`"To be confirmed"` for unresolved fields), Deliverables Checklist (Confirmed details only), and Prioritized Questions (blocking first), and copy outputs in one click.
-- **Quote Grounding Validator (`src/engine/validator.js`)**: Shared across both client rules and server AI extraction; verifies every `Confirmed` and `Unclear` quote is an exact case-insensitive substring of the pasted text, moves unverified items to `Missing`, and displays `"N of N quotes verified"`.
-- **Guided Options by Project Type (`src/components/GuidedOptions.jsx`)**: Detects `Website`, `Online store`, `Payment app with admin and KYC`, `Mobile app`, or `Dashboard`; displays curated `Suggested` menus never auto-added to the brief; isolates ticked items into `"Chosen by user"` with a live chosen page/screen count.
-- **Optional AI Extraction Layer (`server/aiService.js`, `src/api/client.js`, `AiConsentModal.jsx`)**: OFF by default, enabled only when `/api/health` confirms the live provider is available, asks explicit user consent before sending text, enforces strict JSON + timeout + 1 retry, passes every item through the shared validator, and falls back seamlessly to the rule engine.
-- **Express API & Optional PostgreSQL Persistence (`/server`, `docker-compose.yml`, `server/migrations/`)**: `GET /api/health`, `POST /api/extract`, `POST /api/briefs`, `GET /api/briefs/:token`, `DELETE /api/briefs/:token` with `helmet`, CORS allowlist, rate limiting, strict validation, privacy-safe logging, 30-day TTL + cleanup job, and graceful offline/DB-down degradation.
-- **Deployment Readiness & Verification**: `Dockerfile`, `.dockerignore`, `.env.example`, `DEPLOY.md`, Vitest unit/extractor/validator tests, Supertest backend suite, Playwright E2E suite, and smoke script (`scripts/smoke.mjs`).
+**With the server**
+- **Save brief** to a private link that expires after 30 days (original text only if ticked), with Delete.
+- **Client questionnaire**: private client and owner links, 1–14 day expiry, answers imported into the reply loop.
+- **Optional AI Assist** (Gemini), off by default, consent first, every result validated.
 
-## Technology and Implementation Details
-- **Frontend**: React 19, Vite 6, Tailwind CSS v4, zero external UI component libraries.
-- **Backend**: Node.js 20+ ESM, Express 5, `helmet`, `cors`, `express-rate-limit`, `pg`, `dotenv`.
-- **Shared Grounding Validator**: `server/aiService.js` imports `validateItems` directly from `src/engine/validator.js` so server-side AI proposals undergo the exact same case-insensitive verbatim substring check as local rules.
-- **Tests**: Vitest (`tests/extractor.test.js`, `tests/validator.test.js`), Supertest (`tests/backend.test.js`), Playwright (`e2e/briefready.spec.js`), and `scripts/smoke.mjs`.
+**Reliability**
+- Cold start: "Waking up the server, the core review already works" with automatic retries; "Try again" if it never wakes.
+- AI failures: one line per cause, rule-based result untouched.
+- Error screen with **Reload** instead of a white screen.
 
-## Changes from the Original Plan
-1. **Added Express Backend & Optional PostgreSQL Database (`/server`, `docker-compose.yml`, `server/migrations/`)**:
-   - **Why**: The original `PLAN.md` included only a minimal `api/extract.js` proxy. We replaced it with a full Express API (`server/app.js`, `server/index.js`, `server/config.js`, `server/validation.js`, `server/db.js`, `server/aiService.js`) to provide production security (`helmet`, CORS allowlist, body limits, rate limiting, privacy-preserving logging), model timeout + retry + shared validator enforcement, and optional `"Save brief"` share links.
-   - **Core Resilience**: The core brief-building workflow still runs **100% locally in the browser** with the backend and database completely OFF. Backend and Postgres features are strictly additive: `/api/health` gates **AI Assist** and **Save brief**, and any offline/5xx/timeout response falls back cleanly to local mode.
-   - **What Is Stored and For How Long**: Nothing is stored automatically. Only when the user clicks **Save brief** and confirms the consent notice does the server store the edited brief JSON, checklist JSON, questions JSON, and—only if the user explicitly ticks the unchecked-by-default checkbox—the original pasted text, keyed by a random 256-bit token. Records automatically expire after **30 days** (`expires_at`), can be deleted immediately via `DELETE /api/briefs/:token`, and expired rows are purged by a periodic cleanup job.
-2. **Added Centralized Frontend API Client & Deployment Artifacts**:
-   - Added `src/api/client.js`, `SaveBriefModal.jsx`, `Dockerfile`, `DEPLOY.md`, `.env.example`, `scripts/smoke.mjs`, and Playwright E2E tests (`e2e/briefready.spec.js`).
+## 2. Architecture and implementation summary
 
-## Three Improvements for Round 3
-1. **Client reply loop with version history**: Paste the client's answers to open questions, turn `Missing`/`Unclear` items into `Confirmed` using only verbatim quotes from the reply (passed through the same grounding validator), keep revision versions in session/brief state, show a clear diff of what changed, and flag newly introduced scope.
-   - **Done when:** Pasting a client reply creates a new brief version, resolves matching `Missing`/`Unclear` decisions only with exact verified reply quotes, highlights changed fields and newly added scope items, and passes unit + E2E tests verifying zero unquoted assumptions.
-2. **Shareable client questionnaire**: Generate a private, expiring, deletable, rate-limited link where the client can answer only the open questions in a clean no-login form, and let the builder review and import verified answers into the draft brief.
-   - **Done when:** Saving open questions produces a token-gated `/q/:token` endpoint with 30-day expiry, rate limiting, and delete support; a client submits answers without signing in; and the builder can inspect and import quoted answers into the brief with Supertest + Playwright tests passing.
-3. **Extractor accuracy benchmark**: Build a benchmark suite of 60+ labelled authored, realistic requests, measure field-level precision and recall, fix the top extraction failure modes, run the benchmark in automated tests, and publish the measured results honestly.
-   - **Done when:** A versioned benchmark dataset of >=60 labelled requests runs in `npm test`, achieves at least **90% precision on Confirmed items** and at least **80% accuracy/F1 on fixed 12-decision detection** (with honest reporting of exact scores and any unmet threshold/failure modes in `README.md`), and enforces minimum regression thresholds.
+React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/engine/` that runs entirely in the browser; Express 5 API in `server/` that also serves the built app; optional PostgreSQL (Neon in production) and optional Gemini. One Render service built from the `Dockerfile`. The same quote validator (`src/engine/validator.js`) is used by the rule engine, the reply matcher, the client-side AI merge and the server's AI service. Diagrams, data model, sequences and security design: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Known Limits
-- Version history is stored in the browser only; saving it through the private link is on the roadmap.
-- The client questionnaire expires after 1, 3, 7 or 14 days (default 7), not the 30 days first planned: a short default suits a one-off set of questions and keeps less client data on the server. The owner can still read and import answers for 7 days after expiry; then the row and its answers are deleted.
-- Importing questionnaire answers into step 7 needs the browser where the questionnaire was created (the request and versions are stored there); in another browser the answers wait until the request is pasted.
-- Questionnaires need the server database (migration 002). Without it the create button is disabled with the reason; the rest of the app works offline.
+## 3. The three Round 3 improvements
+
+### 3.1 Client reply loop with version history
+
+- **What.** Paste the client's reply; BriefReady proposes updates (from → to) that each quote the **reply**, marks **Changed** answers (with both quotes) and **New scope**, and applies only what you accept. Each applied reply is a new version; versions can be viewed, compared, restored (as a new version) and summarised ("What changed since version 1").
+- **Where.** `src/engine/replyMatcher.js`, `src/engine/versions.js`, `src/engine/localStore.js`, `src/components/ClientReply.jsx`, `src/components/VersionHistory.jsx`, `src/data/sampleReplies.js`.
+- **Try it.** Click **Online Store Partial Spec** → in step 7 **Use sample client reply** → **Accept all verified answers** → **Apply … → create version 2** → in step 8 compare versions 1 and 2.
+- **Tested.** `tests/replyLoop.test.js` (32 tests) and `e2e/replyLoop.spec.js` (5 tests: full flow, refresh mid-flow, double click and repeated reply, HTML shown as text, edge cases). Mutation check: removing quote re-verification fails the tests.
+- **Numbers.** The sample reply yields 3 found answers; forged quotes read back from storage are dropped; a double click or the same reply twice creates exactly one version (e2e).
+
+### 3.2 Shareable client questionnaire
+
+- **What.** Turn the open questions into a private link; the client answers on any device without logging in (skip allowed, one submission); the owner link shows status and answers and imports them into step 7, where quotes must lie inside the client's answers. Reopen, revoke and delete.
+- **Where.** `server/questionnaires.js`, `server/questionnaireStore.js`, `server/migrations/002_create_questionnaires.sql`, `src/components/QuestionnaireCreate.jsx`, `src/pages/ClientQuestionnaire.jsx`, `src/pages/OwnerQuestionnaire.jsx`, `src/engine/questionnaireReply.js`.
+- **Try it.** Click a sample → step 6 **Create client questionnaire** → **Create link** → open the client link in a private window and answer → open the owner link → **Import answers into the reply loop**.
+- **Tested.** `tests/questionnaires.test.js` (28, in-memory store), `tests/questionnaires.pg.test.js` (26 on real PostgreSQL), `tests/questionnaireReply.test.js` (16), `e2e/questionnaire.spec.js` (6) plus retention and cold-start cases in `e2e/stage4.spec.js`; live post-deploy smoke runs a create → view → submit → owner → revoke → delete round trip. Mutation checks: honeypot, second submission, decision-key leak, noindex header, owner token on the client route, unmasked import.
+- **Numbers.** Tokens are 32 random bytes; only SHA-256 hashes are stored. Limits: 20 questionnaires per hour per IP, 10 submissions per 15 minutes per IP, answers up to 4,000 characters each, up to 30 questions.
+
+### 3.3 Extractor accuracy benchmark
+
+- **What.** 62 labelled requests, a seeded 40/22 tuning/held-out split fixed before tuning, a scorer, regression floors in `npm test`, and five extractor fixes (context guard; users & roles; features; app deliverables; INR budgets).
+- **Where.** `benchmark/` (dataset, `LABELLING.md`, `run.mjs`, `split.mjs`, `REPORT.md`, `results.json`), `src/engine/contextGuard.js`, `src/engine/extractor.js`, `tests/benchmark.test.js`, `src/components/AccuracyPanel.jsx`.
+- **Try it.** Open "How accurate is the extractor?" at the bottom of the app, or run `npm run benchmark`.
+- **Tested.** `tests/benchmark.test.js` fails if a split drops below its floor or if `results.json` stops matching the scorer; `tests/benchmarkDataset.test.js` checks every gold quote; `tests/contextGuard.test.js` (19) and `tests/stage1Categories.test.js` (37).
+- **Numbers (held-out, evaluated once).** Decision accuracy **93.2%** (target 80%; always-Missing would score 72.0%; before: 87.1%). Confirmed-item precision **95.5%** (target 90%; before: 79.7%). Decision F1 **85.1%** (target 80%; before: 74.8%), recall 77.0%. Assumption errors **0** (before: 13). Caveat: the requests and labels were written by the AI coding agent, and the first baseline run showed it some held-out failures before the split existed (disclosed in [benchmark/README.md](benchmark/README.md)).
+
+## 4. Other improvements since Round 2
+
+- **Tests restored.** The test suites, scripts and `.env.example` were removed on 12 Dec 2026 (`da758ef`, `904cfec`) and restored on 17 Dec (`5b07e00`); the suite has grown to 220 Vitest + 9 node + 29 real-PostgreSQL + 25 Playwright tests.
+- **Client questions.** One question per open decision with simpler priorities, and both meanings of "fast" asked.
+- **Contrast and dark mode.** An automated audit in both themes and three widths found and fixed placeholder, badge, button and client-page contrast below WCAG AA; client and owner pages now follow dark mode without a light flash.
+- **Export** to Markdown and plain text.
+- **Error screen** with Reload instead of a white screen.
+- **Cold start** handling with automatic retries.
+- **AI failure messages** with the rule-based result kept; a non-JSON reply is no longer treated as "nothing found".
+- **OpenAI path removed** (never tested live); Gemini is the only provider.
+- **Docker check.** `npm run check:docker` catches a file the build imports but the Dockerfile does not copy (the cause of a failed deploy, `8df1047`).
+- **Production build fix.** A local `.env` with `NODE_ENV=development` made Vite bundle development React; builds are now always production builds.
+
+## 5. Changes from the original plan, and why
+
+- **Version history lives in the browser**, not in the saved brief. It keeps client replies off the server and needed no schema change; saving it through the private link is on the roadmap.
+- **Questionnaire expiry is 1, 3, 7 or 14 days (default 7), not 30.** A short default suits a one-off set of questions and keeps less client data on the server; the owner can still read answers for 7 days after expiry.
+- **Questionnaire tokens are hashed** (not in the original plan): a database leak does not reveal working links.
+- **Benchmark target metric.** Accuracy became the primary metric (F1 and precision secondary) because about 71% of labels are Missing; the always-Missing reference is printed next to it so the number cannot look better than it is.
+- **Approximate budgets are Unclear.** An older test required "around 3k USD" to be Confirmed; the labelling rule won and the change is recorded in DECISIONS.md section 8.
+- **OpenAI dropped.** The plan allowed Gemini or OpenAI; the OpenAI path was never tested live, so it was removed.
+- **Round 2 change, kept:** the planned single serverless proxy became an Express API with optional PostgreSQL, so saving and questionnaires could exist; the core still runs fully in the browser.
+
+## 6. Known issues and limitations
+
+- English-only rule extraction; held-out recall is 77%, weakest on users & roles and content supply.
+- Benchmark data written and labelled by the AI agent, not independently.
+- Version history is per browser; questionnaire import needs the browser that holds the request.
+- Saved-brief tokens are stored as issued (questionnaire tokens are hashed).
+- Tested in Chromium only; no screen-reader pass.
+- No `LICENSE` file yet (package.json declares MIT).
+- Free hosting sleeps; the first request can take up to a minute.
+
+## 7. Links
+
+- Live: https://breifready-28cj.onrender.com
+- Repository: https://github.com/hemanthreddy7132/breifready

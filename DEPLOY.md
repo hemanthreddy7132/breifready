@@ -6,27 +6,25 @@ BriefReady builds into a single Node/Express service where `server/index.js` ser
 
 ## 1. Single-Service Deploy on Render
 
-### Step A — Create PostgreSQL Database on Render
-1. In the Render Dashboard, click **New +** → **PostgreSQL**.
-2. Name it `briefready-db`, choose your region and plan (Free or Starter), and click **Create Database**.
-3. Copy the **Internal Database URL** (starts with `postgresql://...`).
+### Step A — Create the PostgreSQL database on Neon
+1. Create a Neon project (any region close to the Render service).
+2. Copy the connection string. It includes `sslmode=require`; keep that.
+3. Nothing else is needed: the server creates the tables at start-up (see Step B). The live app uses Neon; the tests also run on PostgreSQL 18.
 
-### Step B — Create Web Service on Render
-1. Click **New +** → **Web Service** and connect your GitHub repository (`hemanthreddy7132/breifready`).
-2. Configure build & start settings:
-   - **Runtime**: `Node` (Node 20+ per `package.json` `"engines"`)
-   - **Build Command**: `npm ci && npm run build`
-   - **Start Command**: `npm start` *(runs `node server/index.js`, binds `0.0.0.0:$PORT`)*
-   - **Health Check Path**: `/api/health`
+### Step B — Create the Web Service on Render
+1. Click **New +** → **Web Service** and connect the GitHub repository (`hemanthreddy7132/breifready`).
+2. Choose the **Docker** runtime. The `Dockerfile` builds the frontend into `dist/` in a first stage, then runs `node server/index.js`, listening on `$PORT` (8787 unless Render sets it), with `NODE_ENV=production` in the second stage. Set **Health Check Path** to `/api/health`.
 3. Configure **Environment Variables** in Render:
 
 | Variable | Required in Prod? | Value / Description |
 | --- | --- | --- |
-| `NODE_ENV` | Yes | `production` |
-| `DATABASE_URL` | Yes | Internal Database URL from Step A |
-| `ALLOWED_ORIGINS` | Yes (unless `RENDER_EXTERNAL_URL` is set) | Exact public origin, e.g. `https://briefready.onrender.com` |
+| `NODE_ENV` | Set by the Dockerfile | `production` |
+| `DATABASE_URL` | Yes | Neon connection string from Step A |
+| `ALLOWED_ORIGINS` | Only if not on Render | Render sets `RENDER_EXTERNAL_URL`, which is allowed automatically; elsewhere give the exact public origin |
 | `GEMINI_API_KEY` | Optional | Google AI Studio key (server-side only; app starts & runs locally without it) |
 | `GEMINI_MODEL` | Optional | `gemini-flash-lite-latest` (default) |
+| `GEMINI_FALLBACK_MODEL` | Optional | `gemini-flash-latest` (default; empty disables the fallback) |
+| `QN_RETENTION_DAYS` | Optional | `7` (days the owner can read answers after a questionnaire link expires) |
 | `AI_TIMEOUT_MS` | Optional | `8000` |
 | `AI_HEALTH_TTL_MS` | Optional | `600000` (caches `/api/health` AI probe for 10 minutes) |
 | `AI_DAILY_CAP` | Optional | `200` (global daily cap on `/api/extract`) |
@@ -52,7 +50,7 @@ This verifies:
 - `GET /` returns `200` (SPA HTML)
 - `GET /api/health` returns `200` with live database and AI probe status
 - `POST /api/extract` succeeds (`200` if AI is available, `503` if unconfigured)
-- `POST` → `GET` → `DELETE` → `GET (404)` `/api/briefs` round-trip works against Render PostgreSQL
+- `POST` → `GET` → `DELETE` → `GET (404)` `/api/briefs` round-trip works against the production database
 - `robots.txt` disallows `/q/` and `/owner/`; a questionnaire is created, viewed (no decision keys, `noindex`, no cookies), a guessed token gets `404`, an empty submission `400`, one submission `201` then `409`, the owner sees it, revokes it (`410` for the client) and deletes it (`404`). It fails with "Has migration 002 been run?" if the questionnaire tables are missing.
 
 ---

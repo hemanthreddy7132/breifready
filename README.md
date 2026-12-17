@@ -1,94 +1,161 @@
 # BriefReady
 
-- **Live App**: https://breifready-28cj.onrender.com
+Turn one messy client request into a brief you can quote back to the client, then keep it up to date as the client answers.
+
+- **Live app**: https://breifready-28cj.onrender.com (free hosting: the first visit after a quiet period can take up to a minute while the server wakes; the core review works immediately)
 - **Repository**: https://github.com/hemanthreddy7132/breifready
+- More detail: [ARCHITECTURE.md](ARCHITECTURE.md) · [TESTING.md](TESTING.md) · [SUBMISSION.md](SUBMISSION.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) · [DECISIONS.md](DECISIONS.md) · [DEPLOY.md](DEPLOY.md) · [benchmark/](benchmark/README.md)
 
-**BriefReady** turns a messy client message (email, WhatsApp, Slack, or DM) into a verified, editable draft project brief—separating **Confirmed** facts from **Unclear** vague phrases and **Missing** decisions without ever inventing a requirement.
+## What it is and who it is for
 
-The core workflow runs **100% locally in the browser** with no sign-in and no database required. An additive **Node/Express backend + optional PostgreSQL database** adds server-side AI extraction and expiring private share links (`Save brief`) when enabled.
+Freelancers, small agencies and anyone who receives project requests by email or chat ("we need a modern website ASAP, something simple…"). BriefReady separates what the client **actually said** from what is **unclear** or **missing**, and every fact it shows quotes the client's own words. Nothing is invented: a quote that is not an exact part of the text is rejected by a validator.
 
-## Features
-- **Zero-Login Core Workflow (Works Offline)**: Paste one request and view the original wording side-by-side with XSS-safe **Confirmed** (green) and **Unclear** (amber) highlights.
-- **Exact Substring Grounding Validator**: Every Confirmed and Unclear item must match an exact case-insensitive substring of the pasted text (`N of N quotes verified`). Unverified items move to **Missing**.
-- **Fixed 12-Decision Check**: Strictly marks `Deliverable`, `Platform`, `Number of pages or screens`, `Feature list`, `Deadline`, `Budget`, `Who supplies content`, `Design style`, `Hosting and domain`, `Users and roles`, `Definition of done`, and `Number of revisions` as **Confirmed** or **Missing**.
-- **Editable Outputs & One-Click Copy**: Editable **Draft Brief** (unresolved fields read `"To be confirmed"`), **Deliverables Checklist** (Confirmed items only), and **Prioritized Client Questions** (blocking first).
-- **Guided Options by Project Type**: Curated menus for `Website`, `Online store`, `Payment app with admin and KYC`, `Mobile app`, and `Dashboard` labeled **Suggested**, with ticked items isolated in **Chosen by user** and a live page/screen counter.
-- **Client Reply Loop with Version History (steps 7–8, works offline)**: Paste the client's reply (one click for each sample). Proposed answers are shown as from → to with an exact quote from the **reply**, checked by the same validator; nothing changes until you accept. Contradictions are marked **Changed** with both quotes, **New scope** is flagged and accepted one by one, and unverifiable items are never applied. Each applied reply creates a version (V1 = original review); view any version read-only, restore one as a new version, compare two side by side, and copy a "What changed since version 1" summary. Versions stay in this browser (IndexedDB, localStorage fallback) with a "Delete all local data" button.
-- **Shareable Client Questionnaire (step 6, needs the server database)**: "Create client questionnaire" turns the open questions (editable) into a private link with a title, an optional note and an expiry of 1, 3, 7 or 14 days. The client answers on any device with no login (skip any question, one submission); the owner link shows the status and answers and imports them into step 7 with one click, where they become quote-checked proposals that quote only the client's answers. Owner can reopen, revoke or delete. Tokens are 32 random bytes and only their SHA-256 hashes are stored. Endpoints: `POST /api/questionnaires`, `GET /api/q/:token`, `POST /api/q/:token/answers`, `GET/DELETE /api/owner/:token`, `POST /api/owner/:token/reopen|revoke`. Without a database the button is disabled with the reason and everything else works.
-- **Optional AI Extraction (`POST /api/extract`)**: OFF by default; enabled only when `/api/health` reports a server-side `GEMINI_API_KEY` (Gemini is the only provider). Requires explicit user consent, runs with timeout + 1 retry, and passes every returned item through the shared grounding validator. Every failure (busy, too many requests, daily quota, timeout, unreadable answer, no connection) shows one line and leaves the rule-based review untouched.
-- **Export**: download the brief, checklist and questions (with your edits) as one Markdown or plain-text file, made in the browser.
-- **Made for free hosting and mistakes**: a "How it works" strip with a 60-second sample path; while a sleeping server wakes up the page says "Waking up the server, the core review already works" and retries by itself (client and owner pages too); a rendering error shows a recovery message with **Reload** instead of a white screen. Light and dark themes meet WCAG AA text contrast, with no sideways scrolling from 375 px up (checked by an e2e audit).
-- **Optional Save Brief (`POST/GET/DELETE /api/briefs`, PostgreSQL)**: Enabled only when `/api/health` reports PostgreSQL is available. Saves edited brief + checklist (+ original text only if explicitly ticked) under an unguessable 32-byte random token that expires after 30 days, with a one-time link display and Delete button.
+It works without an account. The core review runs entirely in the browser; a small server adds optional extras (private links, client questionnaires, optional AI).
 
-## How to Run Locally
+## The 8-step flow
 
-### 1. Frontend Only (100% Local Mode — No Backend or DB Needed)
-```bash
-npm install
-npm run dev
+| Step | What you do | What you get |
+|---|---|---|
+| 1. Paste the request | Paste one email or message, or click a sample | Character count; optional AI Assist (off by default) |
+| 2. Review | Read the highlighted original | **Confirmed** (green) and **Unclear** (amber) quotes, the fixed **12-decision check** (Confirmed or Missing), "N of N quotes verified" |
+| 3. Suggested options | Tick options for the detected project type (website, online store, payment app with admin and KYC, mobile app, dashboard) | Ticked items listed as "Chosen by user", never mixed with what the client said |
+| 4. Draft brief | Edit any field | Unresolved fields read "To be confirmed" |
+| 5. Deliverables checklist | Edit, tick, add | Built from Confirmed details only |
+| 6. Questions for the client | Edit, copy, or **create a client questionnaire** link | One question per open decision, blocking first |
+| 7. Paste the client's reply | Paste the reply (or import questionnaire answers) | Proposed updates, each quoting the reply; **Changed** and **New scope** flagged; nothing applies until you accept |
+| 8. Version history | Compare, restore, copy "what changed" | One version per applied reply, kept in this browser |
+
+You can also **download** steps 4–6 as Markdown or plain text, and **save** a brief to a private link that expires after 30 days.
+
+## Try it in 60 seconds (for judges)
+
+1. Open the live app and click **Online Store Partial Spec** (or the "Try it in 60 seconds" button in the "How it works" strip).
+2. Look at step 2: every green or amber item quotes the request; the 12-decision check shows what is still Missing.
+3. In step 7, click **Use sample client reply**: answers appear as proposals with quotes from the reply. Click **Accept all verified answers** (items marked Changed or New scope wait for your own choice), then **Apply … → create version 2**.
+4. In step 8, compare version 1 and version 2 and click **Copy "What changed" summary**.
+5. Optional: in step 6 click **Create client questionnaire**, open the client link in a private window, answer, then use **Import answers into the reply loop** on the owner link.
+
+## Run it locally
+
+Requirements: Node.js 20 or newer and npm. PostgreSQL and a Gemini key are optional.
+
+PowerShell (Windows):
+
+```powershell
+git clone https://github.com/hemanthreddy7132/breifready.git
+cd breifready
+npm ci
+Copy-Item .env.example .env
+npm run dev:all
 ```
 
-### 2. Full Stack (Frontend + Express Backend + Optional Postgres)
-1. Copy `.env.example` to `.env` and adjust values if needed (never commit `.env`):
-   - **Bash (macOS / Linux / Git Bash)**:
-     ```bash
-     cp .env.example .env
-     ```
-   - **PowerShell (Windows)**:
-     ```powershell
-     Copy-Item .env.example .env
-     ```
-2. *(Optional)* Start PostgreSQL locally via Docker or point `DATABASE_URL` in `.env` at an existing Postgres instance, then apply migrations:
-   ```bash
-   docker compose up -d postgres
-   npm run migrate
-   ```
-3. Start both Vite and Express together:
-   ```bash
-   npm run dev:all
-   ```
-   - Frontend: `http://localhost:5173` (proxies `/api/*` to `http://127.0.0.1:8787`)
-   - Backend API: `http://127.0.0.1:8787/api/health`
+bash (macOS, Linux, Git Bash):
 
-## Testing & Verification Commands
 ```bash
-npm test          # Vitest unit, 14-fixture extractor, validator, and Supertest backend tests
-npm run smoke     # Boots Express server and probes health, extract, and briefs endpoints
-npm run build     # Builds production static bundle into dist/
-npm run test:e2e  # Playwright end-to-end tests against the built dist/ bundle
-npm run benchmark # Extractor accuracy benchmark (tuning report + held-out headline)
-npm run check:docker # Fails if the build or server imports a file the Dockerfile does not copy
-npm run test:pg   # Questionnaire API + 30-day brief cleanup on real PostgreSQL: needs TEST_DATABASE_URL (refuses if it equals DATABASE_URL)
+git clone https://github.com/hemanthreddy7132/breifready.git
+cd breifready
+npm ci
+cp .env.example .env
+npm run dev:all
 ```
 
-## Extractor Accuracy (Stage 1 benchmark)
-Measured on 62 **authored, realistic** requests (written and labelled by the AI coding agent, not real
-clients), split 40 tuning / 22 held-out. The held-out split was evaluated once, after tuning stopped.
-Full method, per-decision scores and every held-out failure: [benchmark/REPORT.md](benchmark/REPORT.md).
+Open http://localhost:5173. The API runs on http://127.0.0.1:8787 (Vite forwards `/api`). Without a database the header says "Backend: Online (Core only)": saving and questionnaires are disabled with a reason and everything else works. `npm run dev` alone starts only the frontend; the app then runs in local mode.
 
-| Metric | Held-out (trust this) | Tuning | Always-Missing reference | Target |
-| --- | --- | --- | --- | --- |
-| 12-decision accuracy (primary) | **93.2%** | 98.3% | 72.0% | ≥ 80% |
-| Confirmed-item precision | **95.5%** | 100.0% | n/a | ≥ 90% |
-| 12-decision F1 | **85.1%** | 97.1% | 0% | ≥ 80% |
+**Optional database** (Docker): `docker compose up -d postgres` starts PostgreSQL 16 with the user, password and database that `.env.example` already points to. The server applies every migration in `server/migrations/` at start-up; `npm run migrate` applies them on demand.
 
-Weakest on held-out: Users & roles (F1 40.0%) and Content supply (F1 57.1%).
+**Optional AI**: put a Google AI Studio key in `GEMINI_API_KEY` in `.env` (server only; never in a `VITE_` variable).
 
-## Deployment
-See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Docker/VPS backend setup, HTTPS/CORS configuration, and PostgreSQL migration instructions. A production backend [Dockerfile](file:///a:/tryhackme/Dockerfile) is included.
+### Environment variables
 
-## Roadmap (Round 3 Planned Improvements)
-1. **Client reply loop with version history**: done in Stage 2 — steps 7 and 8 in the app; decisions in [DECISIONS.md](DECISIONS.md) section 9.
-2. **Shareable client questionnaire**: done in Stage 3 — "Create client questionnaire" in step 6; decisions in [DECISIONS.md](DECISIONS.md) section 10, migration in [DEPLOY.md](DEPLOY.md) section 4.
-3. **Extractor accuracy benchmark**: done in Stage 1 — see [Extractor Accuracy](#extractor-accuracy-stage-1-benchmark) and [benchmark/REPORT.md](benchmark/REPORT.md).
+All are read by the server (`server/config.js`) except `VITE_API_BASE_URL`, which is read by the frontend build.
 
-## Limitations
-- **Rule-based English extraction**: The offline deterministic engine uses structured English patterns in `src/data/`; unusual phrasing defaults to `Missing` / `"To be confirmed"` rather than guessing.
-- **Browser-only mode does not persist across reloads**: Reloading without using optional **Save brief** clears unsaved edits, except the client reply loop (request, versions and the reply draft), which is kept in this browser until you delete it.
-- **Version history is per browser**: it is not included in the **Save brief** link and does not sync between devices.
-- **Questionnaire import needs the same browser**: the owner link can be opened anywhere, but importing into step 7 needs the browser that holds the request (it is saved there when the questionnaire is created); elsewhere the answers wait in step 7 until the request is pasted.
-- **AI Assist requires a server key**: When `GEMINI_API_KEY` is not set on the server, `/api/extract` returns `503` and the UI disables AI Assist cleanly.
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` / `HOST` | `8787` / `0.0.0.0` | Where the server listens |
+| `NODE_ENV` | `development` | `production` requires `DATABASE_URL` and allowed origins |
+| `ALLOWED_ORIGINS` | localhost ports 5173 and 4173 outside production | Comma-separated CORS allowlist; required in production unless `RENDER_EXTERNAL_URL` is set |
+| `RENDER_EXTERNAL_URL` | set by Render | Added to the allowlist automatically |
+| `DATABASE_URL` | empty | PostgreSQL connection string; enables Save brief and questionnaires |
+| `GEMINI_API_KEY` | empty | Enables optional AI extraction (Gemini is the only provider) |
+| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | `gemini-flash-lite-latest` / `gemini-flash-latest` | Primary model, and the model tried when the primary is busy (empty = no fallback) |
+| `AI_TIMEOUT_MS` | `8000` | Timeout per AI call |
+| `AI_HEALTH_TTL_MS` | `600000` | How long a successful AI health probe is cached |
+| `AI_DAILY_CAP` | `200` | Global AI calls per UTC day |
+| `JSON_BODY_LIMIT` / `MAX_REQUEST_CHARS` | `100kb` / `25000` | Request size limits |
+| `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_GENERAL_MAX` / `RATE_LIMIT_EXTRACT_MAX` | `60000` / `120` / `10` | Per-IP limits for all API calls and for AI extraction |
+| `BRIEF_TTL_DAYS` | `30` | Saved brief lifetime |
+| `CLEANUP_INTERVAL_MS` | `3600000` | How often expired rows are deleted |
+| `QN_CREATE_WINDOW_MS` / `QN_CREATE_PER_IP` / `QN_CREATE_GLOBAL` | `3600000` / `20` / `300` | Questionnaire creation limits |
+| `QN_SUBMIT_WINDOW_MS` / `QN_SUBMIT_PER_IP` / `QN_SUBMIT_GLOBAL` | `900000` / `10` / `300` | Answer submission limits |
+| `QN_ANSWERS_BODY_LIMIT` | `512kb` | Size limit for submitted answers |
+| `QN_RETENTION_DAYS` | `7` | Days the owner can still read answers after the link expires |
+| `APP_VERSION` | `1.0.0` | Reported by `/api/health` |
+| `VITE_API_BASE_URL` | empty | Leave empty: the frontend calls `/api` on its own origin |
 
-## Disclosure of AI Tools Used
-- **Antigravity AI coding assistant**: Used to design and build the React/Vite/Tailwind frontend, Express backend, PostgreSQL schema/migrations, automated tests (Vitest, Supertest, Playwright), and deployment/documentation files. All tests and builds were executed and verified locally.
-- **Optional Runtime AI Layer**: Uses Gemini strictly server-side (`server/aiService.js`), off by default and gated behind explicit user consent and the local substring validator.
+## Tests and checks
+
+Most checks must not see real secrets. Blank them for the session first, because `.env` never overrides a variable that is already set:
+
+```powershell
+$env:DATABASE_URL=''; $env:GEMINI_API_KEY=''
+```
+
+```bash
+export DATABASE_URL= GEMINI_API_KEY=
+```
+
+| Command | What it does |
+|---|---|
+| `npm test` | Vitest (220 tests) and node:test (9 tests): extractor, context guard, validator, benchmark floors, reply loop, questionnaire API on an in-memory store, backend, AI failure handling, export, error screen, cold-start retries, Docker context |
+| `npm run test:pg` | The questionnaire API and the 30-day brief cleanup on **real PostgreSQL** (29 tests). Needs `TEST_DATABASE_URL` pointing to a throwaway database; refuses to run if it equals `DATABASE_URL` |
+| `npm run build` then `npm run test:e2e` | Playwright (25 tests) on the built app. First time only: `npx playwright install chromium` |
+| `npm run benchmark` | Extractor accuracy on the tuning split, plus held-out headline numbers |
+| `npm run smoke` | Starts the server without a database and probes every endpoint |
+| `npm run check:docker` | Fails if the build or the server imports a file the Dockerfile does not copy |
+| `npm run smoke:deploy -- <url>` | Checks a deployed copy, including a full questionnaire round trip |
+
+[TESTING.md](TESTING.md) has the exact results, how to start a throwaway PostgreSQL, and what is not covered.
+
+## Deploy (Render + Neon)
+
+The live app is one Render **Web Service** built from the `Dockerfile` (frontend built into `dist/`, served by the same Express server as `/api`), with a **Neon** PostgreSQL database.
+
+1. Create a Neon project and copy its connection string (it includes `sslmode=require`; keep it).
+2. On Render: **New → Web Service**, connect the repository, choose the Docker runtime, health check path `/api/health`.
+3. Environment: `DATABASE_URL` (Neon string), optionally `GEMINI_API_KEY`. `NODE_ENV=production` is set by the Dockerfile; `RENDER_EXTERNAL_URL` is set by Render and allowed by CORS.
+4. **Migrations**: the server applies `server/migrations/*.sql` in order at every start (each statement is `IF NOT EXISTS`, so repeats are harmless). To apply one before a deploy, run it with `psql` against the database (see [DEPLOY.md](DEPLOY.md), section 4).
+5. After the deploy: `npm run smoke:deploy -- https://<your-service>.onrender.com`.
+
+[DEPLOY.md](DEPLOY.md) also covers a plain Docker host.
+
+## Security and privacy
+
+- **Nothing is invented.** Every Confirmed or Unclear item must be an exact (case-insensitive) part of the text it came from; AI proposals and reply answers pass the same validator.
+- **Untrusted text is never HTML.** Requests, replies and answers are rendered as text; tests check that `<script>` in a reply is shown, not run.
+- **Local first.** The review, the reply loop and version history stay in the browser (IndexedDB, falling back to localStorage) until you delete them ("Delete all local data").
+- **Stored on the server only when you ask:** a saved brief (brief, checklist, questions, and the original text only if you tick that box) for 30 days; a questionnaire (title, note, questions) and its answers until 7 days after the link expires. Expired rows are deleted by an hourly cleanup.
+- **Tokens:** 32 random bytes. Questionnaire tokens are stored only as SHA-256 hashes and compared in constant time; saved-brief tokens are stored as issued (see Known limitations). Any unknown or malformed questionnaire token gets the same 404, so a guess reveals nothing.
+- **Server hardening:** `helmet` headers (including a Content-Security-Policy that blocks inline scripts), CORS allowlist, per-IP and global rate limits, body size limits, a honeypot field on the client form. Request logs contain method, path with tokens masked, status and time: never request text, replies or answers.
+- **Private pages** (`/q/…`, `/owner/…`) are sent with `noindex`, `no-store` and `no-referrer`, and `robots.txt` disallows them.
+- **AI is opt-in.** Off by default, enabled only after a consent dialog, and only if the server has a key. The text you send goes to Google's Gemini API; on unpaid API tiers Google's terms allow it to use that content to improve its products, so do not send confidential requests through AI Assist on a free key.
+
+## Known limitations
+
+- The rule-based extractor understands common English phrasing only; unusual wording is left Missing or "To be confirmed" rather than guessed. Held-out recall is 77% (precision 95%); Users & roles and content supply are the weakest decisions.
+- The benchmark data was written and labelled by the AI coding agent, not by independent people (see [benchmark/README.md](benchmark/README.md)).
+- Version history lives in one browser; it is not part of the Save brief link and does not sync between devices.
+- Importing questionnaire answers into step 7 needs the browser that holds the request; elsewhere the answers wait in step 7 until the request is pasted.
+- Saved-brief tokens are stored in the database as issued, not hashed (questionnaire tokens are hashed).
+- Questionnaires and saving need the database; without it those buttons are disabled with the reason.
+- The free host sleeps when idle; the first request can take up to a minute.
+
+## AI tools used
+
+- **Coding agent.** Round 3 (all commits on 17 Dec 2026) was written with **Claude Code** (model Claude Opus 5.5); those commits carry a `Co-Authored-By` line. The Round 1–2 code (commits up to 12 Dec 2026) was built with the **Antigravity** AI coding assistant, as disclosed in the Round 2 submission. The benchmark requests and labels were also authored by the agent.
+- **At runtime.** Optional AI extraction calls **Google Gemini** from the server (`server/aiService.js`); it is off by default and every result goes through the quote validator.
+
+## Licence notes
+
+- `package.json` declares the project as **MIT**, but the repository does not contain a `LICENSE` file yet, so the terms are not formally granted until one is added.
+- Direct dependencies are MIT (React, Express, Vite, Tailwind CSS, Vitest, `pg`, `helmet`, `cors`, `express-rate-limit`, `concurrently`, `supertest`), BSD-2-Clause (`dotenv`) and Apache-2.0 (Playwright).
+- Sample requests, sample replies and the benchmark dataset were written for this project.

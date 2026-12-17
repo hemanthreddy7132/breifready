@@ -1,0 +1,47 @@
+# BriefReady roadmap
+
+Each item says why it matters and what it depends on. Nothing here is built yet.
+
+## Near term
+
+### Hash saved-brief tokens
+- **Why.** Questionnaire tokens are stored only as SHA-256 hashes; saved-brief tokens (Round 1) are stored as issued, so a database leak would expose working brief links.
+- **Depends on.** A backward-compatible migration (new hash column, backfill, lookup by hash, then drop the plain column in a later release) and a deploy that runs it before the code that needs it.
+
+### Version history saved via the private link
+- **Why.** Versions now live in one browser; a freelancer who switches laptop, or wants to share the history with a colleague, loses it. Importing questionnaire answers also needs that same browser.
+- **Depends on.** A migration adding the version chain (request, versions, reply texts) to `briefs`, or a separate table; the same 30-day expiry and delete; re-verification of every stored quote on load, as the browser store already does; a clear consent line, because replies would then be stored on the server.
+
+### Add a LICENSE file
+- **Why.** `package.json` declares MIT but the repository has no licence text, so reuse terms are not formally granted.
+- **Depends on.** The owner's choice of licence and copyright holder.
+
+### Wider phrasing coverage in English
+- **Why.** Held-out recall is 77%; users & roles (F1 40%) and content supply (F1 57%) are the weakest decisions (see [benchmark/REPORT.md](benchmark/REPORT.md)).
+- **Depends on.** New labelled examples first (the held-out split must not be used for tuning), then rules for named user groups, "we will send the copy" style responsibilities and platform words such as "web portal".
+
+## Long term
+
+### A larger, independent benchmark
+- **Why.** The 62 requests and their labels were written by the AI coding agent, so the scores may be optimistic and share the agent's blind spots.
+- **Depends on.** Real (anonymised, with permission) or independently written requests, labelled by at least two people other than the agent using [benchmark/LABELLING.md](benchmark/LABELLING.md), with agreement measured; a new held-out split never seen during tuning.
+
+### Other languages
+- **Why.** Many clients write in mixed or non-English text; the rules and vague-word lists are English only.
+- **Depends on.** The independent benchmark above (per language), per-language rule data in `src/data/`, and language detection so the wrong rules are never applied.
+
+### Team workspaces with accounts and role-based access
+- **Why.** Agencies want shared briefs, history and questionnaires, with owners, editors and read-only reviewers.
+- **Depends on.** Authentication, an organisations/members/roles schema, moving version history to the server (above), per-record authorisation on every route, audit logging, and a privacy review of what is stored and for how long. This is the largest change and would end the "no account" model for those users, so it should stay optional.
+
+### Email and chat integrations
+- **Why.** Requests and replies arrive by email, Slack or WhatsApp; copying them in by hand is the main friction.
+- **Depends on.** Accounts (to know whose inbox), OAuth with each provider, storing as little message content as possible, and the same validator on everything imported.
+
+### PDF and DOCX export
+- **Why.** Clients often expect a formatted document to sign off.
+- **Depends on.** A document library or a server-side renderer (a new dependency to review for size and licence), and a template that keeps "To be confirmed" fields visible.
+
+### Analytics on common gaps
+- **Why.** Knowing which decisions are most often Missing (deadline, budget, content) would let BriefReady suggest better first questions.
+- **Depends on.** Explicit opt-in, aggregation that stores counts per decision only (never request text), a retention limit, and a privacy notice update.

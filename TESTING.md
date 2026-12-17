@@ -1,25 +1,68 @@
 # Testing BriefReady
 
-All checks run without production secrets. Run them with the keys blanked so `.env` cannot supply them (dotenv never overrides a variable that is already set, even to an empty value):
+All numbers below are from the final Round 3 runs on 17 Dec 2026 (branch `round3`, commit 506937a and later docs-only commits), on Windows 11 with Node.js 25 and Chromium from Playwright.
+
+Run the checks with the secrets blanked, so `.env` cannot supply them (dotenv never overrides a variable that is already set, even to an empty value):
 
 ```powershell
 $env:DATABASE_URL=''; $env:GEMINI_API_KEY=''
 ```
 
-| Command | What it covers | Result (17 Dec 2026, round3) |
+```bash
+export DATABASE_URL= GEMINI_API_KEY=
+```
+
+## Results
+
+| Command | Result |
+|---|---|
+| `npm test` (Vitest) | **220 passed**, 7 skipped (the real-PostgreSQL cases; `test:pg` runs them) |
+| `npm test` (node:test, `tests/clientQuestions.node.mjs`) | **9 passed** |
+| `npm run test:pg` (real PostgreSQL 18, throwaway cluster) | **29 passed** |
+| `npm run test:e2e`, in-memory questionnaire store | **25 passed** |
+| `npm run test:e2e` with `TEST_DATABASE_URL` (real PostgreSQL) | **25 passed** |
+| `npm run build` | passed |
+| `npm run check:docker` | passed |
+| `npm run smoke` (server without a database) | ALL CHECKS PASSED |
+| `npm run smoke:deploy -- http://127.0.0.1:<port>` against a local server on PostgreSQL | ALL CHECKS PASSED |
+| `npm run smoke:deploy -- https://breifready-28cj.onrender.com` after the Stage 4 deploy | ALL CHECKS PASSED (database, Gemini and questionnaires available; extract returned 4 verified proposals) |
+| `npm run benchmark` | held-out 93.2% accuracy, 95.5% Confirmed precision (unchanged since the final run) |
+
+### Vitest by file
+
+| File | Tests | Covers |
 |---|---|---|
-| `npm test` | Vitest (extractor, guard, validator, benchmark floors, reply loop, questionnaire import, questionnaire API on the in-memory store, backend incl. each AI failure kind, error boundary, wake-up retries, AI messages, export, retention wording, Docker context) + node:test client questions | 220 passed, 7 skipped (the real-PostgreSQL cases, which need `TEST_DATABASE_URL`) + 9 node:test passed |
-| `npm run test:pg` | The same questionnaire API suite on **real PostgreSQL**, plus migration 002 shape (tables, indexes, cascade), hashes-only storage and database-down; and the **30-day brief expiry** on a real row (loads at 29 days, 404 at 30, cleanup deletes only that row) | 29 passed on PostgreSQL 18 (throwaway local cluster) |
-| `npm run test:e2e` | Playwright on the built app: Round 2 flow, reply loop, questionnaire round trip with separate owner and client browsers, and Stage 4 (`e2e/stage4.spec.js`, below) | 25 passed with the in-memory store; 25 passed with `TEST_DATABASE_URL` set |
-| `npm run smoke` | Boots the server without a database and probes every endpoint | passed |
-| `npm run build` | Production bundle | passed |
-| `npm run check:docker` | Every file the build or the server imports (and `public/`) is copied by the Dockerfile | passed |
-| `npm run benchmark` | Extractor accuracy (tuning report; `--final` for held-out) | not rerun in Stage 4: the extractor did not change (held-out 93.2% accuracy, 95.5% Confirmed precision) |
-| `node scripts/post-deploy-smoke.mjs <url>` | Live checks after a deploy, including a questionnaire create → answer → revoke → delete round trip | passed locally against a PostgreSQL-backed server; run on Render after deploy |
+| `stage1Categories.test.js` | 37 | Users & roles, features, app deliverables, INR budgets, quantifier stop words |
+| `replyLoop.test.js` | 32 | Reply matching, Changed and New scope, numbered and "Label:" answers, versions, restore, diff, storage re-verification |
+| `questionnaires.test.js` | 28 | The shared questionnaire API suite on the in-memory store, plus database down, log masking, page headers, robots.txt |
+| `backend.test.js` | 22 | Health, CORS, validation, rate limits, AI timeout/retry/fallback/malformed JSON, each AI failure kind, OpenAI key ignored, save/load/delete, cleanup, static serving, production env |
+| `contextGuard.test.js` | 19 | Hedged, negated and asked values are not Confirmed |
+| `extractor.test.js` | 17 | Fixture requests, the 12 decisions, brief and questions |
+| `questionnaireReply.test.js` | 16 | Import format, quotes limited to the client's answers, limits, retention wording |
+| `aiMessages.test.js` | 12 | One-line message for every AI failure kind |
+| `dockerContext.test.js` | 7 | The Dockerfile copies every imported file (reproduces the 8df1047 deploy failure) |
+| `wake.test.js` | 6 | Cold-start retry: what counts as "waking", give-up, abort |
+| `errorBoundary.test.js` | 5 | Recovery screen, Reload, confirmation before "Start fresh" |
+| `exportBrief.test.js` | 5 | Markdown and text export, escaping, empty outputs, a real review |
+| `validator.test.js` | 5 | Exact-substring grounding |
+| `benchmark.test.js` | 4 | Regression floors per split; `results.json` matches the scorer; targets unchanged |
+| `accuracyPanel.test.js` | 3 | In-app Accuracy panel reads the committed results |
+| `benchmarkDataset.test.js` | 1 | Dataset integrity (every gold quote is an exact substring; labelling rules) |
+| `questionnaires.pg.test.js` | 1 (+ 25 with a database) | Guard against using `DATABASE_URL`; with `TEST_DATABASE_URL`: the API suite, migration 002 shape, hashes only, cascade, database down |
+| `briefsCleanup.pg.test.js` | 0 (+ 3 with a database) | 30-day brief expiry on real rows |
+
+### Playwright by file
+
+| File | Tests | Covers |
+|---|---|---|
+| `e2e/briefready.spec.js` | 4 | Empty state and 1–6 order, full flow with the backend off, save/delete via the API, database waking up |
+| `e2e/replyLoop.spec.js` | 5 | Sample reply → version 2 → compare → copy; refresh mid-flow; double click and repeated reply; HTML in a reply shown as text; edge cases and "Delete all local data" |
+| `e2e/questionnaire.spec.js` | 6 | Owner and client in separate browsers, import into step 7; reopen, revoke, delete; empty, oversized and double submit; guessed tokens; noindex and robots.txt; backend off |
+| `e2e/stage4.spec.js` | 10 | Error screen, cold start (and never-ending cold start with a fake clock), every AI failure, How it works, export, retention wording, client form waiting through a 502, UI audit in light and dark |
 
 ## Real PostgreSQL without touching production
 
-`TEST_DATABASE_URL` is the only database the tests and the e2e server use. `tests/questionnaires.pg.test.js` and `scripts/e2e-server.mjs` refuse to run if it equals `DATABASE_URL` from the environment or from `.env`. A throwaway local cluster works well:
+`TEST_DATABASE_URL` is the only database the tests and the e2e server use. Both real-database test files (through `tests/helpers/testDb.js`) and `scripts/e2e-server.mjs` refuse to run if it equals `DATABASE_URL` from the environment or from `.env`. A throwaway local cluster (Windows, PostgreSQL 18 installed):
 
 ```powershell
 & "C:\Program Files\PostgreSQL\18\bin\initdb.exe" -D "$env:TEMP\briefready-pg" -U postgres -A trust -E UTF8 --no-locale
@@ -27,34 +70,72 @@ $env:DATABASE_URL=''; $env:GEMINI_API_KEY=''
 & "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -h 127.0.0.1 -p 55432 -U postgres briefready_test
 $env:TEST_DATABASE_URL = 'postgres://postgres@127.0.0.1:55432/briefready_test'
 npm run test:pg
+npm run build
 npm run test:e2e
 ```
+
+The 30-day test cannot move PostgreSQL's clock, so it moves a saved row's own `created_at` and `expires_at` back by 29 days 23 hours and by 30 days 1 minute, which is exactly what the cleanup compares.
 
 ## End-to-end servers
 
 Playwright's global setup starts two servers:
 
-- `127.0.0.1:4173`: `vite preview` of `dist/` with **no backend** (local-only journeys, "backend off").
-- `127.0.0.1:4174`: `scripts/e2e-server.mjs`, `dist/` plus the real API with an in-memory questionnaire store, or PostgreSQL when `TEST_DATABASE_URL` is set. AI is always off there.
+- `127.0.0.1:4173`: `vite preview` of `dist/` with **no backend** (local-only journeys).
+- `127.0.0.1:4174`: `scripts/e2e-server.mjs`, `dist/` plus the real API with an in-memory questionnaire store, or PostgreSQL when `TEST_DATABASE_URL` is set. AI is always off there; AI failures are simulated by intercepting `/api/extract`.
 
-Run `npm run build` before `npm run test:e2e`; the tests use the built bundle.
+Run `npm run build` before `npm run test:e2e`; the tests use the built bundle. First time on a machine: `npx playwright install chromium`.
 
-## Benchmark integrity note
+## Extractor benchmark
 
-The "both app stores" extractor fix (a quantifier such as "both" read as part of a deliverable, "live in both app stores" → "both app") came **after** the final held-out run (`--final`, Stage 1). It was found while writing Stage 2 sample replies, not by looking at held-out data. Re-running the benchmark after the fix left `benchmark/results.json` and `benchmark/REPORT.md` byte-identical, so the published numbers still describe the shipped extractor. No other extractor change was made after the final run; the Stage 3 matcher change (`sourceTexts`) does not touch the extractor.
+Details: [benchmark/README.md](benchmark/README.md), labelling rules: [benchmark/LABELLING.md](benchmark/LABELLING.md), full report and every held-out failure: [benchmark/REPORT.md](benchmark/REPORT.md).
 
-## Mutation checks done while writing tests
+- **Data.** 62 realistic requests (dataset v1.1.0) **written and labelled by the AI coding agent**, not by real clients or independent labellers. Scores may therefore be optimistic.
+- **Split.** 40 tuning / 22 held-out, stratified by tag, seed `20261217`, committed before any extractor tuning.
+- **How the split was protected.** All extractor changes were tuned on the tuning split; the held-out run printed headline numbers only (no failures) until one final run (`--final`). Disclosed weakness: the very first baseline was measured on all 62 requests before the split and printed every error, so the agent saw some held-out failures once.
 
-Each was applied, shown to fail at least one test, and reverted:
+| Metric | Tuning (40) | Held-out (22) | Always-Missing reference (tuning / held-out) | Before Stage 1 (held-out) |
+|---|---|---|---|---|
+| Decision accuracy (primary) | 98.3% | **93.2%** | 70.8% / 72.0% | 87.1% |
+| Confirmed-item precision | 100.0% | **95.5%** | n/a | 79.7% |
+| Decision F1 | 97.1% | **85.1%** | 0% | 74.8% |
+| Decision recall | 94.3% | **77.0%** | 0% | — |
+| Assumption errors (Confirmed but hedged, negated or asked) | 0 | **0** | 0 | 13 |
+
+Targets (held-out): accuracy ≥ 80%, Confirmed precision ≥ 90%, decision F1 ≥ 80%: all met. The 5-point gap between tuning and held-out accuracy is the measured overfitting. Weakest held-out decisions: Users & roles (F1 40%) and content supply (F1 57%).
+
+**The "both app stores" note.** One extractor fix came after the final held-out run: "<modifier> app" read "live in both app stores" as a deliverable "both app"; quantifiers (both, all, each, every, either, other, same) are now stop words. It was found while writing the Stage 2 sample replies, not by looking at held-out data. Re-running the benchmark after the fix left `benchmark/results.json` and `benchmark/REPORT.md` byte-identical, so the published numbers describe the shipped extractor. No other extractor change was made after the final run.
+
+`tests/benchmark.test.js` fails `npm test` if either split drops below its recorded floor, or if `results.json` no longer matches the scorer.
+
+## Mutation checks
+
+Each change below was made on purpose, shown to make at least one test fail, and reverted:
 
 - Reply loop: removing quote re-verification in `applyReply`.
 - Questionnaire API: disabling the honeypot; allowing a second submission; exposing decision keys to the client; dropping the noindex header; accepting an owner token on the client route.
-- Import: running the extractor on the unmasked reply (labels included).
+- Import: running the extractor on the unmasked reply (question labels included).
+- 30-day cleanup: changing the condition to `expires_at <= NOW() - interval '1 day'`.
+- Error screen: removing the `ErrorBoundary` wrapper from `main.jsx`.
+- AI messages: showing the raw server error instead of the one-line message.
 
-## Stage 4 checks (e2e/stage4.spec.js)
+## Accessibility and contrast audit
 
-- **Error boundary**: a fault injected into number formatting (used by step 1 on every keystroke) makes the app fail to render; the page shows "Something went wrong on this page" with **Reload** (no error details), and after Reload the app works. "Start fresh" asks before deleting local data.
-- **Cold start**: `/api/health` answers an HTML 503 twice, then succeeds: the "Waking up the server, the core review already works" banner shows, the sample review works meanwhile, and the app switches online by itself. With a fake clock, a server that never answers ends in "The server is not answering" with **Try again**. The client questionnaire page waits through a 502 the same way.
-- **AI failures**: 503 busy, 429 from the provider, 429 from our limit, daily quota, timeout, bad JSON, a 200 that is not JSON, and no connection: each shows one line that ends "Your rule-based review is unchanged.", and steps 2, 4, 5 and 6 are byte-for-byte unchanged.
-- **How it works**, **export** (both files, with an edit, and a double click downloads once) and **retention wording** in the create panel, next to the links, in the client notice and on the owner view.
-- **UI audit** (`e2e/helpers/uiAudit.js`), light and dark, at 375, 768 and 1280 px, on every step, the client form, the thanks page and the owner view: text contrast at least 4.5:1 (3:1 for large text, placeholders included, disabled controls exempt), no horizontal scrolling, no focusable element whose outline is removed without a replacement, and zero console errors. It found the issues fixed in Stage 4 (placeholders, badges, green buttons, dark text on the client pages).
+`e2e/helpers/uiAudit.js` runs inside the page and `e2e/stage4.spec.js` calls it in **light and dark** themes at **375, 768 and 1280 px**, on the empty app, after a review, after a matched reply, after creating a questionnaire, on the client form, the thanks page and the owner view. It fails on:
+
+- text contrast below 4.5:1 (3:1 for large text), including placeholders, using alpha-blended backgrounds; disabled controls are exempt as in WCAG 1.4.3;
+- any horizontal scrolling, naming the elements that stick out;
+- a focusable element whose outline is removed without a ring or border replacement;
+- any console error or uncaught page error.
+
+It found and Stage 4 fixed: placeholders at 2.5–3.4:1, white on amber "HIGH" badges (3.2:1), white on the green Save brief button (3.65:1), dark-mode grey text on the client and owner pages (3.7:1), and those pages not following dark mode at all. Other keyboard checks: "Try it in 60 seconds" moves focus to the samples group and Tab reaches the first sample; dialogs and buttons are native `<button>` elements.
+
+## What is not covered
+
+- **Real Gemini in the automated suites.** Unit and e2e tests mock it; only the post-deploy smoke calls the real API.
+- **Other browsers.** Playwright runs Chromium only; Firefox, Safari and real phones were not tested.
+- **Screen readers.** No manual screen-reader pass and no axe-style rule audit; the audit above covers contrast, overflow, focus styles and console errors only.
+- **The Docker image itself.** `check:docker` checks the COPY lines against the import graph; the image is built by Render, not in the tests.
+- **Load and abuse.** Rate limits are unit-tested; there is no load test.
+- **Neon specifics.** Migrations and queries are tested on PostgreSQL 18 locally and exercised on Neon by the live smoke only.
+- **Extractor beyond English and beyond the dataset.** 62 agent-written requests are a small sample; an independent, larger benchmark is on the roadmap.
+- **Several tabs at once.** Version history edited in two tabs of the same browser is not tested.
