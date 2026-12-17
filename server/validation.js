@@ -190,6 +190,9 @@ export function validateSaveBriefBody(body, maxRequestChars = 25000) {
         priority: typeof q.priority === 'string' ? q.priority : 'medium',
         label: typeof q.label === 'string' ? q.label : 'Missing',
         quote: typeof q.quote === 'string' ? q.quote : '',
+        quotes: Array.isArray(q.quotes)
+          ? q.quotes.filter((r) => typeof r === 'string' && r.length <= 1000).slice(0, 20)
+          : [],
       })),
       originalRequest,
     },

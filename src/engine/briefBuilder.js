@@ -2,8 +2,136 @@ const PRIORITY_RANK = {
   blocking: 0,
   high: 1,
   medium: 2,
-  low: 3,
+  'low-medium': 3,
+  low: 4,
 };
+
+/**
+ * Client-question priority per decision.
+ * high = blocks starting work; medium = shapes the work; low-medium = can be settled later.
+ */
+export const QUESTION_PRIORITY_BY_DECISION = {
+  deliverable: 'high',
+  platform: 'high',
+  pageCount: 'high',
+  featureList: 'high',
+  deadline: 'high',
+  budget: 'high',
+  contentSupply: 'high',
+  definitionOfDone: 'high',
+  designStyle: 'medium',
+  usersRoles: 'medium',
+  revisions: 'medium',
+  hostingDomain: 'low-medium',
+};
+
+// Deliverables or confirmed features that imply people sign in (so users/roles must be settled).
+const LOGIN_SIGNALS =
+  /\b(?:log[\s-]?in|sign[\s-]?(?:in|up)|signup|register|registration|accounts?|members?(?:hip)?|roles?|role-based|RBAC|SSO|2FA|two-factor|admin|dashboard|portal|SaaS|web\s+app(?:lication)?|payment\s+app(?:lication)?|KYC|wallet)\b/i;
+
+/**
+ * True when the confirmed deliverable or confirmed features suggest logins or accounts.
+ */
+export function deliverableSuggestsLogins(confirmedItems, decisionByKey) {
+  const deliverable = decisionByKey.get('deliverable');
+  const evidence = [];
+  if (deliverable?.status === 'Confirmed' && deliverable.quote) evidence.push(deliverable.quote);
+  for (const it of confirmedItems) {
+    if (it.quote && (it.decisionKey === 'deliverable' || it.decisionKey === 'featureList' || it.category === 'feature')) {
+      evidence.push(it.quote);
+    }
+  }
+  return evidence.some((q) => LOGIN_SIGNALS.test(q));
+}
+
+function questionPriorityFor(decisionKey, fallback) {
+  if (decisionKey && QUESTION_PRIORITY_BY_DECISION[decisionKey]) {
+    return QUESTION_PRIORITY_BY_DECISION[decisionKey];
+  }
+  // Questions outside the 12 decisions: "blocking" folds into "high".
+  const p = String(fallback || 'medium').toLowerCase();
+  return p === 'blocking' ? 'high' : PRIORITY_RANK[p] !== undefined ? p : 'medium';
+}
+
+const quoteList = (quotes) => {
+  const parts = quotes.map((q) => `"${q}"`);
+  return parts.length <= 2 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+};
+
+/**
+ * Builds at most ONE client question per decision. A vague word and a missing decision on the
+ * same topic become a single question that names the vague word(s) and asks for the decision.
+ */
+export function buildClientQuestions(validatedItems, decisions) {
+  const decisionByKey = new Map(decisions.map((d) => [d.key, d]));
+  const confirmedItems = validatedItems.filter((it) => it.label === 'Confirmed');
+  const askUsersRoles = deliverableSuggestsLogins(confirmedItems, decisionByKey);
+
+  // Vague (Unclear) quotes grouped by decision, in order of appearance, without duplicates.
+  const vagueByDecision = new Map();
+  for (const it of validatedItems) {
+    if (it.label !== 'Unclear' || !it.decisionKey || !it.quote) continue;
+    if (!vagueByDecision.has(it.decisionKey)) vagueByDecision.set(it.decisionKey, []);
+    const group = vagueByDecision.get(it.decisionKey);
+    if (!group.some((g) => g.quote.toLowerCase() === it.quote.toLowerCase())) group.push(it);
+  }
+
+  const questions = [];
+  const coveredDecisions = new Set();
+
+  decisions.forEach((dec) => {
+    const vague = vagueByDecision.get(dec.key) || [];
+    const isMissing = dec.status !== 'Confirmed';
+    if (!isMissing && vague.length === 0) return;
+    coveredDecisions.add(dec.key);
+    if (dec.key === 'usersRoles' && !askUsersRoles) return;
+
+    const quotes = vague.map((v) => v.quote);
+    const ask = isMissing ? dec.missingQuestion : vague[0].question;
+    const question = quotes.length > 0 ? `You mentioned ${quoteList(quotes)}. ${ask}` : ask;
+
+    questions.push({
+      id: `q-${dec.key}`,
+      question,
+      priority: questionPriorityFor(dec.key),
+      label: quotes.length > 0 ? 'Unclear' : 'Missing',
+      quote: quotes[0] || '',
+      quotes,
+      decisionKey: dec.key,
+    });
+  });
+
+  // Remaining questions (e.g. rejected AI proposals) — still at most one per decision.
+  const seenText = new Set(questions.map((q) => q.question.toLowerCase()));
+  for (const item of validatedItems) {
+    if (item.label !== 'Unclear' && item.label !== 'Missing') continue;
+    if (!item.question || !item.question.trim()) continue;
+    if (item.decisionKey && coveredDecisions.has(item.decisionKey)) continue;
+    const textKey = item.question.toLowerCase();
+    if (seenText.has(textKey)) continue;
+    seenText.add(textKey);
+    if (item.decisionKey) coveredDecisions.add(item.decisionKey);
+    questions.push({
+      id: `q-${item.id}`,
+      question: item.question,
+      priority: questionPriorityFor(item.decisionKey, item.priority),
+      label: item.label,
+      quote: item.quote || '',
+      quotes: item.quote ? [item.quote] : [],
+      decisionKey: item.decisionKey || null,
+    });
+  }
+
+  // Stable sort: priority first, then the fixed decision order.
+  return questions
+    .map((q, idx) => ({ q, idx }))
+    .sort((a, b) => {
+      const rankA = PRIORITY_RANK[a.q.priority] ?? PRIORITY_RANK.medium;
+      const rankB = PRIORITY_RANK[b.q.priority] ?? PRIORITY_RANK.medium;
+      return rankA !== rankB ? rankA - rankB : a.idx - b.idx;
+    })
+    .map(({ q }) => q);
+}
 
 /**
  * Builds the editable Draft Brief, Deliverables Checklist, and Prioritized Client Questions
@@ -156,36 +284,8 @@ export function buildBriefOutputs(validatedItems, decisions) {
     }
   }
 
-  // Prioritized client questions: blocking first, deduplicated
-  const questionMap = new Map();
-  for (const item of validatedItems) {
-    if (item.label !== 'Unclear' && item.label !== 'Missing') continue;
-    if (!item.question || !item.question.trim()) continue;
-
-    const dedupeKey = item.decisionKey
-      ? `${item.label === 'Unclear' ? 'unclear' : 'missing'}:${item.decisionKey}:${item.question}`
-      : item.question.toLowerCase();
-
-    if (!questionMap.has(dedupeKey)) {
-      questionMap.set(dedupeKey, {
-        id: `q-${item.id}`,
-        question: item.question,
-        priority: item.priority || 'medium',
-        label: item.label,
-        quote: item.quote || '',
-        decisionKey: item.decisionKey || null,
-      });
-    }
-  }
-
-  const questions = Array.from(questionMap.values()).sort((a, b) => {
-    const rankA = PRIORITY_RANK[a.priority] ?? 2;
-    const rankB = PRIORITY_RANK[b.priority] ?? 2;
-    if (rankA !== rankB) return rankA - rankB;
-    // Unclear items with direct quotes first within same priority
-    if (a.label !== b.label) return a.label === 'Unclear' ? -1 : 1;
-    return 0;
-  });
+  // Prioritized client questions: one per decision, high priority first
+  const questions = buildClientQuestions(validatedItems, decisions);
 
   return {
     briefFields,
@@ -213,14 +313,23 @@ export function formatChecklistAsText(checklist) {
   return lines.join('\n');
 }
 
+/**
+ * Quotes a question refers to (older saved briefs carry only `quote`).
+ */
+export function questionQuotes(q) {
+  if (Array.isArray(q?.quotes) && q.quotes.length > 0) return q.quotes.filter(Boolean);
+  return q?.quote ? [q.quote] : [];
+}
+
 export function formatQuestionsAsText(questions) {
   if (!questions.length) {
-    return 'CLIENT QUESTIONS\n================\nNo open questions — all 12 decisions are confirmed.';
+    return 'CLIENT QUESTIONS\n================\nNo open questions for the client.';
   }
   const lines = ['PRIORITIZED CLIENT QUESTIONS', '============================'];
   questions.forEach((q, idx) => {
-    const tag = q.priority.toUpperCase();
-    const ref = q.quote ? ` [re: "${q.quote}"]` : '';
+    const tag = String(q.priority || 'medium').toUpperCase();
+    const refQuotes = questionQuotes(q);
+    const ref = refQuotes.length > 0 ? ` [re: ${refQuotes.map((r) => `"${r}"`).join(', ')}]` : '';
     lines.push(`${idx + 1}. [${tag}] ${q.question}${ref}`);
   });
   return lines.join('\n');

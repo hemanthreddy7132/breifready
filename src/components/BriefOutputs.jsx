@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
+import { questionQuotes } from '../engine/briefBuilder.js';
 
 const PRIORITY_STYLES = {
+  // "blocking" is kept for briefs saved before question priorities were simplified.
   blocking:
     'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200',
   high:
-    'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200',
+    'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200',
   medium:
+    'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200',
+  'low-medium':
     'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
   low:
     'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400',
@@ -326,7 +330,7 @@ export function BriefOutputs({
               6. Questions for the client
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Blocking questions appear first. Edit before copying to send to your client.
+              One question per open decision, high priority first. Edit before copying to send to your client.
             </p>
           </div>
           <button
@@ -352,7 +356,7 @@ export function BriefOutputs({
           <>
             {questions.length === 0 ? (
               <div className="mt-3 rounded-lg border border-dashed border-emerald-300 bg-emerald-50/40 p-4 text-center text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
-                No open questions — all 12 core decisions are confirmed.
+                No open questions for the client.
               </div>
             ) : (
               <ol className="mt-3 space-y-2">
@@ -373,9 +377,9 @@ export function BriefOutputs({
                         >
                           {q.priority}
                         </span>
-                        {q.quote && (
+                        {questionQuotes(q).length > 0 && (
                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            re: “{q.quote}”
+                            re: {questionQuotes(q).map((r) => `“${r}”`).join(', ')}
                           </span>
                         )}
                       </div>
