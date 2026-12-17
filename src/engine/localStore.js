@@ -4,6 +4,11 @@
  * Nothing here talks to the server.
  */
 export const STORE_KEY = 'briefready.replyLoop.v1';
+/**
+ * Written synchronously when the page is hidden or unloaded with a save still pending, because an
+ * IndexedDB write started then may never finish. Newer than any other copy until a later save succeeds.
+ */
+export const FLUSH_KEY = 'briefready.replyLoop.v1.flush';
 const DB_NAME = 'briefready';
 const DB_STORE = 'kv';
 
@@ -79,6 +84,18 @@ export function createLocalStore(deps = {}) {
   const ls = 'localStorage' in deps ? deps.localStorage : safeLocalStorage();
   const backends = [idb && makeIdbBackend(idb), ls && makeLocalBackend(ls)].filter(Boolean);
 
+  // Every save gets a sequence number. A save that finishes removes the flushed copy only if it
+  // started after that flush, so an older save still in flight cannot make the flush look stale.
+  let seq = 0;
+  let flushSeq = -1;
+  const removeFlush = () => {
+    try {
+      ls?.removeItem(FLUSH_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
   async function run(op) {
     let lastError = null;
     for (const b of backends) {
@@ -95,6 +112,13 @@ export function createLocalStore(deps = {}) {
   return {
     available: backends.length > 0,
     async load() {
+      // A copy flushed while the page was closing is the newest one.
+      try {
+        const raw = ls?.getItem(FLUSH_KEY);
+        if (raw) return { ok: true, backend: 'localStorage', data: JSON.parse(raw), flushed: true };
+      } catch {
+        // unreadable flush: fall back to the regular copy
+      }
       // First backend that holds data wins (a save may have fallen back to localStorage).
       let anyOk = false;
       for (const b of backends) {
@@ -108,11 +132,26 @@ export function createLocalStore(deps = {}) {
       }
       return anyOk ? { ok: true, data: null } : { ok: false, error: 'unavailable' };
     },
-    save(data) {
-      return run((b) => b.set(STORE_KEY, data));
+    async save(data) {
+      const mine = ++seq;
+      const res = await run((b) => b.set(STORE_KEY, data));
+      if (res.ok && mine > flushSeq) removeFlush();
+      return res;
+    },
+    /** Synchronous last-chance save for pagehide / visibilitychange (localStorage only). */
+    saveSync(data) {
+      if (!ls) return { ok: false, error: 'unavailable' };
+      flushSeq = ++seq;
+      try {
+        ls.setItem(FLUSH_KEY, JSON.stringify(data));
+        return { ok: true, backend: 'localStorage' };
+      } catch (err) {
+        return { ok: false, error: isQuotaError(err) ? 'full' : 'unavailable' };
+      }
     },
     async clear() {
       // Remove from every backend, so a fallback copy cannot reappear.
+      removeFlush();
       let ok = true;
       for (const b of backends) {
         try {

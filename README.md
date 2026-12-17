@@ -106,9 +106,9 @@ export DATABASE_URL= GEMINI_API_KEY=
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (227 tests) and node:test (9 tests): extractor, context guard, validator, benchmark floors, reply loop, questionnaire API on an in-memory store, backend, AI failure handling, export, error screen, cold-start retries, Docker context |
+| `npm test` | Vitest (231 tests) and node:test (9 tests): extractor, context guard, validator, benchmark floors, reply loop, questionnaire API on an in-memory store, backend, AI failure handling, export, error screen, cold-start retries, Docker context |
 | `npm run test:pg` | The questionnaire API, the 30-day brief cleanup and migration 003 (hashed brief tokens) on **real PostgreSQL** (35 tests). Needs `TEST_DATABASE_URL` pointing to a throwaway database; refuses to run if it equals `DATABASE_URL` |
-| `npm run build` then `npm run test:e2e` | Playwright (30 tests) on the built app. First time only: `npx playwright install chromium` |
+| `npm run build` then `npm run test:e2e` | Playwright (37 tests) on the built app. First time only: `npx playwright install chromium` |
 | `npm run benchmark` | Extractor accuracy on the tuning split, plus held-out headline numbers |
 | `npm run smoke` | Starts the server without a database and probes every endpoint |
 | `npm run check:docker` | Fails if the build or the server imports a file the Dockerfile does not copy |

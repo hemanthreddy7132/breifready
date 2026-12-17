@@ -16,11 +16,11 @@ export DATABASE_URL= GEMINI_API_KEY=
 
 | Command | Result |
 |---|---|
-| `npm test` (Vitest) | **227 passed**, 13 skipped (the real-PostgreSQL cases; `test:pg` runs them) |
+| `npm test` (Vitest) | **231 passed**, 13 skipped (the real-PostgreSQL cases; `test:pg` runs them) |
 | `npm test` (node:test, `tests/clientQuestions.node.mjs`) | **9 passed** |
 | `npm run test:pg` (real PostgreSQL 18, throwaway cluster) | **35 passed** |
-| `npm run test:e2e`, in-memory questionnaire store | **30 passed** |
-| `npm run test:e2e` with `TEST_DATABASE_URL` (real PostgreSQL) | **30 passed** (three runs in a row) |
+| `npm run test:e2e`, in-memory questionnaire store | **37 passed** |
+| `npm run test:e2e` with `TEST_DATABASE_URL` (real PostgreSQL) | **37 passed** (two runs in a row) |
 | `npm run build` | passed |
 | `npm run check:docker` | passed |
 | `npm run smoke` (server without a database) | ALL CHECKS PASSED |
@@ -46,7 +46,7 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `exportBrief.test.js` | 5 | Markdown and text export, escaping, empty outputs, a real review |
 | `validator.test.js` | 5 | Exact-substring grounding |
 | `benchmark.test.js` | 4 | Regression floors per split; `results.json` matches the scorer; targets unchanged |
-| `stage6.test.js` | 7 | Hyphenated page counts ("5-page", hedged, "one-page", "multi-page", validator); the step 1 request draft (write, read, clear, blank, oversized, blocked storage) |
+| `stage6.test.js` | 11 | Hyphenated page counts ("5-page", hedged, "one-page", "multi-page", validator); the step 1 request draft (write, read, clear, blank, oversized, blocked storage); the page-hide flush (written synchronously and read first on reload, an older save finishing later cannot remove it, a newer save or clear does, full or missing storage) |
 | `accuracyPanel.test.js` | 3 | In-app Accuracy panel reads the committed results |
 | `benchmarkDataset.test.js` | 1 | Dataset integrity (every gold quote is an exact substring; labelling rules) |
 | `questionnaires.pg.test.js` | 1 (+ 25 with a database) | Guard against using `DATABASE_URL`; with `TEST_DATABASE_URL`: the API suite, migration 002 shape, hashes only, cascade, database down |
@@ -61,6 +61,7 @@ export DATABASE_URL= GEMINI_API_KEY=
 | `e2e/replyLoop.spec.js` | 5 | Sample reply → version 2 → compare → copy; refresh mid-flow; double click and repeated reply; HTML in a reply shown as text; edge cases and "Delete all local data" |
 | `e2e/questionnaire.spec.js` | 6 | Owner and client in separate browsers, import into step 7; reopen, revoke, delete; empty, oversized and double submit; guessed tokens; noindex and robots.txt; backend off |
 | `e2e/stage6.spec.js` | 5 | Typed request survives a refresh and Clear removes it; "Start fresh" ends a crash loop caused by a saved draft; another tab does not get the draft; Save and AI dialogs from the keyboard (focus in, Tab trapped, Escape, focus back); unsent client answers survive a refresh and are dropped once sent |
+| `e2e/flush.spec.js` | 7 | Reload **immediately** after Accept all, a single Reject and Apply (no wait, so only the flush can have saved them); hiding the tab writes the pending save synchronously; after "Delete all local data" leaving the page does not save the request again; typed request and client answer survive an immediate refresh |
 | `e2e/stage4.spec.js` | 10 | Error screen, cold start (and never-ending cold start with a fake clock), every AI failure, How it works, export, retention wording, client form waiting through a 502, UI audit in light and dark |
 
 ## Real PostgreSQL without touching production
@@ -123,6 +124,7 @@ Each change below was made on purpose, shown to make at least one test fail, and
 - Migration 003: removing the backfill (the suite cannot start from the old schema), removing the trigger, or storing the plain token next to the hash.
 - Page counts: removing the hyphen form from the page-count rule.
 - Drafts: not clearing the request draft in "Start fresh"; not saving the client's unsent answers.
+- Page-hide flush: removing the `pagehide` / `visibilitychange` listeners in `App.jsx` fails the four reply-loop tests in `e2e/flush.spec.js` (a click followed at once by a refresh was lost). The request and client-answer tests pass either way, because those drafts are already written right after each change; the page-hide write is a backup for them.
 
 ## Accessibility and contrast audit
 

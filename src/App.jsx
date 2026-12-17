@@ -125,6 +125,11 @@ export default function App() {
   // Bumped on "delete"/"new history" so a save already in flight cannot write old data back.
   const storeGenRef = useRef(0);
   const requestDraftReadyRef = useRef(false);
+  // The latest reply-loop save not yet confirmed, and the latest request text, for the page-hide flush.
+  const pendingSaveRef = useRef(null);
+  const rawTextRef = useRef('');
+  // Set by "Delete all local data": the request still on screen is not saved again until it is edited.
+  const requestDraftDeletedRef = useRef(false);
   const [confirmNewHistory, setConfirmNewHistory] = useState(false);
   const [confirmDeleteLocal, setConfirmDeleteLocal] = useState(false);
   const [replyAi, setReplyAi] = useState({ loading: false, error: null, proposals: [] });
@@ -300,7 +305,9 @@ export default function App() {
   // Keep the typed request across a refresh (sessionStorage, this tab only). Not for ?brief= links,
   // and not before the restore above has run, so the first empty render cannot wipe the draft.
   useEffect(() => {
-    if (!requestDraftReadyRef.current) return;
+    if (rawTextRef.current !== rawText) requestDraftDeletedRef.current = false;
+    rawTextRef.current = rawText;
+    if (!requestDraftReadyRef.current || requestDraftDeletedRef.current) return;
     if (new URLSearchParams(window.location.search).get('brief')) return;
     writeRequestDraft(rawText);
   }, [rawText]);
@@ -309,13 +316,16 @@ export default function App() {
   useEffect(() => {
     if (!chain) return undefined;
     const gen = storeGenRef.current;
+    const data = {
+      schema: 1,
+      chain,
+      draft: { replyText, decisions: replyDecisions, label: replyLabel, sources: importSources, importTitle },
+    };
+    pendingSaveRef.current = { gen, data };
     const t = setTimeout(async () => {
       if (gen !== storeGenRef.current) return;
-      const res = await storeRef.current.save({
-        schema: 1,
-        chain,
-        draft: { replyText, decisions: replyDecisions, label: replyLabel, sources: importSources, importTitle },
-      });
+      const res = await storeRef.current.save(data);
+      if (pendingSaveRef.current?.data === data) pendingSaveRef.current = null;
       if (gen !== storeGenRef.current) {
         await storeRef.current.clear();
         return;
@@ -327,6 +337,31 @@ export default function App() {
     }, 250);
     return () => clearTimeout(t);
   }, [chain, replyText, replyDecisions, replyLabel, importSources, importTitle]);
+
+  // Leaving or hiding the page with a save still waiting (the 250 ms debounce, or an IndexedDB write
+  // that may not finish): write it synchronously now, then also start the normal save.
+  useEffect(() => {
+    const flush = () => {
+      if (!new URLSearchParams(window.location.search).get('brief') && requestDraftReadyRef.current && !requestDraftDeletedRef.current) {
+        writeRequestDraft(rawTextRef.current);
+      }
+      const pending = pendingSaveRef.current;
+      if (!pending || pending.gen !== storeGenRef.current) return;
+      storeRef.current.saveSync(pending.data);
+      storeRef.current.save(pending.data).then((res) => {
+        if (res.ok && pendingSaveRef.current === pending) pendingSaveRef.current = null;
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   // Deterministic rule analysis
   const ruleAnalysis = useMemo(() => analyzeRequest(rawText), [rawText]);
@@ -649,6 +684,7 @@ export default function App() {
     }
     setConfirmDeleteLocal(false);
     storeGenRef.current += 1;
+    pendingSaveRef.current = null;
     setChain(null);
     await storeRef.current.clear();
     setImportSources(null);
@@ -658,6 +694,7 @@ export default function App() {
     setReplyDecisions({});
     setReplyLabel('');
     setReplyAi({ loading: false, error: null, proposals: [] });
+    requestDraftDeletedRef.current = true;
     clearRequestDraft();
     showToast('Reply history deleted from this browser');
   };

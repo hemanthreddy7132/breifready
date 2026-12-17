@@ -129,6 +129,24 @@ export default function ClientQuestionnaire({ token }) {
       setSkipped((prev) => ({ ...d.skipped, ...prev }));
     }
   }, [state, data, token]);
+  // Last-chance write when the tab is hidden or closed (the effect below runs after paint).
+  const latestRef = useRef(null);
+  latestRef.current = { state, answers, skipped };
+  useEffect(() => {
+    const flush = () => {
+      const l = latestRef.current;
+      if (l.state === 'ready' && draftReadyRef.current) writeDraft(token, l.answers, l.skipped);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [token]);
   useEffect(() => {
     if (state === 'ready' && draftReadyRef.current) writeDraft(token, answers, skipped);
     else if (!['ready', 'loading', 'waking', 'server-down'].includes(state)) clearDraft(token); // sent, closed or gone

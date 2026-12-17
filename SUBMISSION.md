@@ -60,7 +60,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 
 ## 4. Other improvements since Round 2
 
-- **Tests restored.** The test suites, scripts and `.env.example` were removed on 12 Dec 2026 (`da758ef`, `904cfec`) and restored on 17 Dec (`5b07e00`); the suite has grown to 227 Vitest + 9 node + 35 real-PostgreSQL + 30 Playwright tests.
+- **Tests restored.** The test suites, scripts and `.env.example` were removed on 12 Dec 2026 (`da758ef`, `904cfec`) and restored on 17 Dec (`5b07e00`); the suite has grown to 231 Vitest + 9 node + 35 real-PostgreSQL + 37 Playwright tests.
 - **Client questions.** One question per open decision with simpler priorities, and both meanings of "fast" asked.
 - **Contrast and dark mode.** An automated audit in both themes and three widths found and fixed placeholder, badge, button and client-page contrast below WCAG AA; client and owner pages now follow dark mode without a light flash.
 - **Export** to Markdown and plain text.
@@ -70,6 +70,7 @@ React 19 + Vite 6 + Tailwind CSS v4 single-page app with a rule engine in `src/e
 - **OpenAI path removed** (never tested live); Gemini is the only provider.
 - **Docker check.** `npm run check:docker` catches a file the build imports but the Dockerfile does not copy (the cause of a failed deploy, `8df1047`).
 - **Self-audit fixes (Stage 6).** A judge-style pass on the live site found that a typed request and a client's unsent answers were lost on refresh, and that the two dialogs ignored the keyboard (no focus, no Escape, no Tab trap). All fixed and covered by `e2e/stage6.spec.js`; drafts live in the browser tab only. Saved-brief tokens are now hashed (migration 003) and the project has an MIT `LICENSE`.
+- **No click lost to a refresh.** Reply-loop saves wait 250 ms (and IndexedDB writes are asynchronous), so a refresh right after a click could lose it. Pending saves are now written synchronously to localStorage on `pagehide` and when the tab is hidden, read first on the next load, and replaced by the next normal save; tested by reloading immediately after the click (`e2e/flush.spec.js`).
 - **Production build fix.** A local `.env` with `NODE_ENV=development` made Vite bundle development React; builds are now always production builds.
 
 ## 5. Changes from the original plan, and why

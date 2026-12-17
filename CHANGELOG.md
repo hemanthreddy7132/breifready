@@ -10,7 +10,8 @@ Round 3 changes, newest first. Dates are commit dates; hashes refer to the `roun
 - **Dialogs work from the keyboard.** Save brief and AI consent take focus, trap Tab, close on Escape and return focus.
 - **"5-page website" is an explicit page count** (digit-hyphen form, like the existing "one-page" rule). Benchmark unchanged on both splits.
 - **Request box** has a visible focus ring.
-- Tests: 227 Vitest + 9 node + 35 real-PostgreSQL + 30 Playwright.
+- **No click lost to an immediate refresh.** Pending reply-loop saves are flushed synchronously to localStorage on `pagehide` / hidden tab (`briefready.replyLoop.v1.flush`, read first on reload, removed by the next save).
+- Tests: 231 Vitest + 9 node + 35 real-PostgreSQL + 37 Playwright.
 
 ## 17 Dec 2026 — Stage 5: documentation (docs only)
 - README, ARCHITECTURE (diagrams, data model, sequences, security, fallbacks, trade-offs), TESTING (final counts, benchmark, mutation checks, audit, gaps), SUBMISSION (Round 3 structure), ROADMAP and this changelog. DEPLOY.md updated for Render + Neon.

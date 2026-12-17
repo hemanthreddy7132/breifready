@@ -8,6 +8,7 @@ import {
   readRequestDraft,
   writeRequestDraft,
 } from '../src/engine/requestDraft.js';
+import { FLUSH_KEY, createLocalStore } from '../src/engine/localStore.js';
 
 const decision = (text, key) => analyzeRequest(text).decisions.find((d) => d.key === key);
 
@@ -81,5 +82,54 @@ describe('Stage 6: the typed request survives a refresh (sessionStorage only)', 
     expect(() => writeRequestDraft('x', full)).not.toThrow();
     expect(readRequestDraft(full)).toBe('');
     expect(readRequestDraft(undefined)).toBe('');
+  });
+});
+
+describe('Stage 6: last-chance flush of the reply loop (pagehide / visibilitychange)', () => {
+  const lsFake = () => {
+    const m = new Map();
+    return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  };
+
+  it('a synchronous flush is written at once and is what the next page load reads', async () => {
+    const ls = lsFake();
+    const store = createLocalStore({ indexedDB: null, localStorage: ls });
+    await store.save({ v: 'older' });
+    expect(store.saveSync({ v: 'newest' })).toEqual({ ok: true, backend: 'localStorage' });
+    expect(JSON.parse(ls.m.get(FLUSH_KEY))).toEqual({ v: 'newest' }); // no await needed
+    const next = createLocalStore({ indexedDB: null, localStorage: ls }); // the reloaded page
+    expect((await next.load()).data).toEqual({ v: 'newest' });
+  });
+
+  it('an older save finishing after the flush does not remove it; a newer save does', async () => {
+    const ls = lsFake();
+    const store = createLocalStore({ indexedDB: null, localStorage: ls });
+    const inFlight = store.save({ v: 'older' });
+    store.saveSync({ v: 'newest' });
+    await inFlight;
+    expect(ls.m.has(FLUSH_KEY)).toBe(true);
+    expect((await store.load()).data).toEqual({ v: 'newest' });
+    await store.save({ v: 'after-return' });
+    expect(ls.m.has(FLUSH_KEY)).toBe(false);
+    expect((await store.load()).data).toEqual({ v: 'after-return' });
+  });
+
+  it('after a reload, the first successful save replaces the flushed copy; clear removes it', async () => {
+    const ls = lsFake();
+    createLocalStore({ indexedDB: null, localStorage: ls }).saveSync({ v: 'flushed' });
+    const next = createLocalStore({ indexedDB: null, localStorage: ls });
+    expect((await next.load()).flushed).toBe(true);
+    await next.save({ v: 'restored' });
+    expect(ls.m.has(FLUSH_KEY)).toBe(false);
+    next.saveSync({ v: 'again' });
+    await next.clear();
+    expect(ls.m.has(FLUSH_KEY)).toBe(false);
+    expect((await next.load()).data).toBeNull();
+  });
+
+  it('a full or missing localStorage makes the flush report failure, never throw', () => {
+    const full = { getItem: () => null, setItem: () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; }, removeItem: () => {} };
+    expect(createLocalStore({ indexedDB: null, localStorage: full }).saveSync({ v: 1 })).toEqual({ ok: false, error: 'full' });
+    expect(createLocalStore({ indexedDB: null, localStorage: null }).saveSync({ v: 1 })).toEqual({ ok: false, error: 'unavailable' });
   });
 });
