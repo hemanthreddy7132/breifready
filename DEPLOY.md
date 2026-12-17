@@ -42,7 +42,7 @@ BriefReady builds into a single Node/Express service where `server/index.js` ser
 | `VITE_API_BASE_URL` | Leave unset / empty | Empty so frontend uses same-origin relative `/api/*` URLs |
 
 4. Click **Deploy Web Service**.
-   - On boot, `server/index.js` validates `DATABASE_URL` and `ALLOWED_ORIGINS`/`RENDER_EXTERNAL_URL`, applies `server/migrations/001_create_briefs.sql` automatically, and listens on `0.0.0.0:$PORT`.
+   - On boot, `server/index.js` validates `DATABASE_URL` and `ALLOWED_ORIGINS`/`RENDER_EXTERNAL_URL`, applies every file in `server/migrations/` in order (`001_create_briefs.sql`, `002_create_questionnaires.sql`; all idempotent) automatically, and listens on `0.0.0.0:$PORT`.
    - Note: Never commit `.env` or put API keys in `VITE_*` variables.
 
 ### Step C — Post-Deploy Smoke Verification
@@ -55,6 +55,7 @@ This verifies:
 - `GET /api/health` returns `200` with live database and AI probe status
 - `POST /api/extract` succeeds (`200` if AI is available, `503` if unconfigured)
 - `POST` → `GET` → `DELETE` → `GET (404)` `/api/briefs` round-trip works against Render PostgreSQL
+- `robots.txt` disallows `/q/` and `/owner/`; a questionnaire is created, viewed (no decision keys, `noindex`, no cookies), a guessed token gets `404`, an empty submission `400`, one submission `201` then `409`, the owner sees it, revokes it (`410` for the client) and deletes it (`404`). It fails with "Has migration 002 been run?" if the questionnaire tables are missing.
 
 ---
 
@@ -85,3 +86,31 @@ Place Caddy or Nginx in front for HTTPS TLS termination.
   docker compose up -d postgres
   npm run migrate
   ```
+
+---
+
+## 4. Migration 002 — client questionnaires (Round 3, Stage 3)
+
+`server/migrations/002_create_questionnaires.sql` adds two tables, `questionnaires` and `questionnaire_answers` (with `ON DELETE CASCADE`), plus unique indexes on the client and owner token hashes and an index on `expires_at`. It only adds new objects; `briefs` (001) is untouched, so the code already live keeps working before and after it runs. Every statement uses `IF NOT EXISTS`, so it is safe to run more than once.
+
+Run it on the production database **before** deploying Stage 3 (the server also applies it at boot, where it is then a no-op). From the repository root on the `round3` branch, in PowerShell, with the production connection string in an environment variable for this window only:
+
+```powershell
+$env:PROD_DATABASE_URL = '<paste the Neon connection string>'
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" $env:PROD_DATABASE_URL -v ON_ERROR_STOP=1 -f server/migrations/002_create_questionnaires.sql
+```
+
+Check it worked (expect `questionnaire_answers` and `questionnaires`):
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" $env:PROD_DATABASE_URL -tAc "SELECT table_name FROM information_schema.tables WHERE table_name LIKE 'questionnaire%' ORDER BY 1"
+```
+
+Rollback (deletes every questionnaire and answer; `briefs` is not affected):
+
+```sql
+DROP TABLE IF EXISTS questionnaire_answers;
+DROP TABLE IF EXISTS questionnaires;
+```
+
+Tests never use `DATABASE_URL`. The real-PostgreSQL tests (`npm run test:pg`) and the e2e server use `TEST_DATABASE_URL` only, and refuse to run if it equals `DATABASE_URL` (from the environment or `.env`).

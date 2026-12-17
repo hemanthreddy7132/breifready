@@ -14,6 +14,7 @@ The core workflow runs **100% locally in the browser** with no sign-in and no da
 - **Editable Outputs & One-Click Copy**: Editable **Draft Brief** (unresolved fields read `"To be confirmed"`), **Deliverables Checklist** (Confirmed items only), and **Prioritized Client Questions** (blocking first).
 - **Guided Options by Project Type**: Curated menus for `Website`, `Online store`, `Payment app with admin and KYC`, `Mobile app`, and `Dashboard` labeled **Suggested**, with ticked items isolated in **Chosen by user** and a live page/screen counter.
 - **Client Reply Loop with Version History (steps 7–8, works offline)**: Paste the client's reply (one click for each sample). Proposed answers are shown as from → to with an exact quote from the **reply**, checked by the same validator; nothing changes until you accept. Contradictions are marked **Changed** with both quotes, **New scope** is flagged and accepted one by one, and unverifiable items are never applied. Each applied reply creates a version (V1 = original review); view any version read-only, restore one as a new version, compare two side by side, and copy a "What changed since version 1" summary. Versions stay in this browser (IndexedDB, localStorage fallback) with a "Delete all local data" button.
+- **Shareable Client Questionnaire (step 6, needs the server database)**: "Create client questionnaire" turns the open questions (editable) into a private link with a title, an optional note and an expiry of 1, 3, 7 or 14 days. The client answers on any device with no login (skip any question, one submission); the owner link shows the status and answers and imports them into step 7 with one click, where they become quote-checked proposals that quote only the client's answers. Owner can reopen, revoke or delete. Tokens are 32 random bytes and only their SHA-256 hashes are stored. Endpoints: `POST /api/questionnaires`, `GET /api/q/:token`, `POST /api/q/:token/answers`, `GET/DELETE /api/owner/:token`, `POST /api/owner/:token/reopen|revoke`. Without a database the button is disabled with the reason and everything else works.
 - **Optional AI Extraction (`POST /api/extract`)**: OFF by default; enabled only when `/api/health` reports a server-side `GEMINI_API_KEY` or `OPENAI_API_KEY`. Requires explicit user consent, runs with timeout + 1 retry, and passes every returned item through the shared grounding validator.
 - **Optional Save Brief (`POST/GET/DELETE /api/briefs`, PostgreSQL)**: Enabled only when `/api/health` reports PostgreSQL is available. Saves edited brief + checklist (+ original text only if explicitly ticked) under an unguessable 32-byte random token that expires after 30 days, with a one-time link display and Delete button.
 
@@ -55,6 +56,7 @@ npm run build     # Builds production static bundle into dist/
 npm run test:e2e  # Playwright end-to-end tests against the built dist/ bundle
 npm run benchmark # Extractor accuracy benchmark (tuning report + held-out headline)
 npm run check:docker # Fails if the build or server imports a file the Dockerfile does not copy
+npm run test:pg   # Questionnaire API on real PostgreSQL: needs TEST_DATABASE_URL (refuses if it equals DATABASE_URL)
 ```
 
 ## Extractor Accuracy (Stage 1 benchmark)
@@ -75,13 +77,14 @@ See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Doc
 
 ## Roadmap (Round 3 Planned Improvements)
 1. **Client reply loop with version history**: done in Stage 2 — steps 7 and 8 in the app; decisions in [DECISIONS.md](DECISIONS.md) section 9.
-2. **Shareable client questionnaire**: Private, expiring, deletable, rate-limited no-login link for clients to answer open questions and import answers into the brief.
+2. **Shareable client questionnaire**: done in Stage 3 — "Create client questionnaire" in step 6; decisions in [DECISIONS.md](DECISIONS.md) section 10, migration in [DEPLOY.md](DEPLOY.md) section 4.
 3. **Extractor accuracy benchmark**: done in Stage 1 — see [Extractor Accuracy](#extractor-accuracy-stage-1-benchmark) and [benchmark/REPORT.md](benchmark/REPORT.md).
 
 ## Limitations
 - **Rule-based English extraction**: The offline deterministic engine uses structured English patterns in `src/data/`; unusual phrasing defaults to `Missing` / `"To be confirmed"` rather than guessing.
 - **Browser-only mode does not persist across reloads**: Reloading without using optional **Save brief** clears unsaved edits, except the client reply loop (request, versions and the reply draft), which is kept in this browser until you delete it.
 - **Version history is per browser**: it is not included in the **Save brief** link and does not sync between devices.
+- **Questionnaire import needs the same browser**: the owner link can be opened anywhere, but importing into step 7 needs the browser that holds the request (it is saved there when the questionnaire is created); elsewhere the answers wait in step 7 until the request is pasted.
 - **AI Assist requires a server key**: When neither `GEMINI_API_KEY` nor `OPENAI_API_KEY` is set on the server, `/api/extract` returns `503` and the UI disables AI Assist cleanly.
 
 ## Disclosure of AI Tools Used

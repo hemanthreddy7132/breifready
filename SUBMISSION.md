@@ -53,3 +53,6 @@
 
 ## Known Limits
 - Version history is stored in the browser only; saving it through the private link is on the roadmap.
+- The client questionnaire expires after 1, 3, 7 or 14 days (default 7), not the 30 days first planned: a short default suits a one-off set of questions and keeps less client data on the server. The owner can still read and import answers for 7 days after expiry; then the row and its answers are deleted.
+- Importing questionnaire answers into step 7 needs the browser where the questionnaire was created (the request and versions are stored there); in another browser the answers wait until the request is pasted.
+- Questionnaires need the server database (migration 002). Without it the create button is disabled with the reason; the rest of the app works offline.

@@ -59,7 +59,7 @@ const config = loadConfig({
   QN_CREATE_PER_IP: '500',
   QN_SUBMIT_PER_IP: '500',
 });
-const { app } = createApp({ config, pool: null, questionnaireStore: store, enableLogging: false, staticDir: path.join(root, 'dist') });
+const { app } = createApp({ config, pool, questionnaireStore: store, enableLogging: false, staticDir: path.join(root, 'dist') });
 const server = app.listen(port, '127.0.0.1', () => {
   console.log(`[e2e-server] http://127.0.0.1:${port} (${store.kind} questionnaire store)`);
 });
