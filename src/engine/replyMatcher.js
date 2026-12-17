@@ -23,7 +23,7 @@ export const MAX_REPLY_CHARS = MAX_RECOMMENDED_CHARS;
 const DECISION_BY_KEY = new Map(FIXED_DECISIONS.map((d) => [d.key, d]));
 
 /** "Budget: 5000 dollars" style labels the client may use when answering. */
-const LABEL_HINTS = [
+export const LABEL_HINTS = [
   ['deliverable', /^(?:deliverable|product|project(?:\s+type)?)$/i],
   ['platform', /^(?:platforms?|tech(?:nology)?(?:\s+stack)?|stack)$/i],
   ['pageCount', /^(?:pages?|screens?|page\s+count|number\s+of\s+(?:pages|screens)|pages?\s*\/\s*screens?)$/i],
@@ -125,8 +125,11 @@ function hintAnswers(text, openQuestions) {
  * @param {string}   args.replyText      the client's reply (untrusted)
  * @param {object[]} [args.openQuestions] current open questions, in the order they were sent
  * @param {object[]} [args.aiProposals]  optional AI items { decisionKey, label, quote, title }
+ * @param {string[]} [args.sourceTexts]  when the reply was built from questionnaire answers: every
+ *                                       quote must ALSO be inside one of these answers (so a label
+ *                                       BriefReady added, such as "Budget:", can never be quoted)
  */
-export function matchReply({ version, replyText, openQuestions = [], aiProposals = [] }) {
+export function matchReply({ version, replyText, openQuestions = [], aiProposals = [], sourceTexts = null }) {
   const text = normalizeInputText(replyText);
   const empty = { updates: [], changes: [], newScope: [], unverified: [] };
   if (!text.trim()) return { status: 'empty', ...empty, nothingMatched: true };
@@ -268,11 +271,13 @@ export function matchReply({ version, replyText, openQuestions = [], aiProposals
     newScope.push({ id: proposalId('scope', it.category, [it.quote]), kind: 'newScope', category: it.category, decisionKey: null, title: `${it.category === 'constraint' ? 'Constraint' : 'Responsibility'}: ${it.quote}`, quotes: [it.quote], value: it.quote, toStatus: 'Confirmed', matchedBy: 'extractor' });
   }
 
+  const sources = Array.isArray(sourceTexts) ? sourceTexts.filter((t) => typeof t === 'string' && t.trim()) : null;
+  const inSources = (q) => !sources || sources.some((src) => isExactGroundedQuote(src, q));
   // Optional AI proposals: only for decisions still unanswered, and only if the quote is in the reply.
   for (const p of aiProposals || []) {
     const quote = typeof p?.quote === 'string' ? p.quote : '';
     const key = p?.decisionKey;
-    if (!isExactGroundedQuote(text, quote)) {
+    if (!isExactGroundedQuote(text, quote) || !inSources(quote)) {
       unverified.push({ id: proposalId('unverified', key, [quote || String(p?.title || '')]), source: 'ai', decisionKey: key || null, title: String(p?.title || 'AI proposal'), quote, reason: 'The quote is not in the reply text.' });
       continue;
     }
@@ -286,9 +291,17 @@ export function matchReply({ version, replyText, openQuestions = [], aiProposals
   // Final grounding check against the REPLY text. Anything that fails is never applicable.
   const verify = (list) =>
     list.filter((p) => {
-      const ok = p.quotes.length > 0 && p.quotes.every((q) => isExactGroundedQuote(text, q));
+      const inReply = p.quotes.length > 0 && p.quotes.every((q) => isExactGroundedQuote(text, q));
+      const ok = inReply && p.quotes.every(inSources);
       if (!ok) {
-        unverified.push({ id: `unverified-${p.id}`, source: p.matchedBy, decisionKey: p.decisionKey, title: p.title, quote: p.quotes.join(' | '), reason: 'The quote is not in the reply text.' });
+        unverified.push({
+          id: `unverified-${p.id}`,
+          source: p.matchedBy,
+          decisionKey: p.decisionKey,
+          title: p.title,
+          quote: p.quotes.join(' | '),
+          reason: inReply ? "The quote is not inside one of the client's answers." : 'The quote is not in the reply text.',
+        });
         return false;
       }
       p.quotes = p.quotes.map((q) => recoverOriginalCasing(text, q));
