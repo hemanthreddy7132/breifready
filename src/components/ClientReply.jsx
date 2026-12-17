@@ -165,6 +165,10 @@ export function ClientReply({
   aiLoading,
   aiError,
   onRunReplyAi,
+  importTitle = '',
+  pendingImport = null,
+  onUsePendingImport,
+  onDiscardPendingImport,
 }) {
   const len = replyText.length;
   const tooLong = len > MAX_REPLY_CHARS;
@@ -199,6 +203,24 @@ export function ClientReply({
           </button>
         )}
       </div>
+
+      {pendingImport && (
+        <div role="status" data-testid="pending-import" className="mt-3 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
+          <p className="font-semibold">Answers from &quot;{pendingImport.title || 'your questionnaire'}&quot; are ready to import.</p>
+          <p className="mt-1 text-xs">
+            The request they belong to is not in this browser. Paste the original request in step 1 (or open the owner link in
+            the browser where you created the questionnaire), then import.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className={primary} onClick={onUsePendingImport} disabled={!hasRequest || requestEdited}>
+              Import answers into step 7
+            </button>
+            <button type="button" className={btn} onClick={onDiscardPendingImport}>
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       {!hasRequest && (
         <p className="mt-3 rounded-lg border border-dashed border-slate-300 p-3 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
@@ -238,6 +260,12 @@ export function ClientReply({
             placeholder="Paste the client's reply email or chat message here…"
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 shadow-inner focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
+          {importTitle && (
+            <p data-testid="import-note" className="mt-1 rounded-md bg-blue-50 px-2 py-1 text-[11px] text-blue-900 dark:bg-blue-950/40 dark:text-blue-100">
+              Imported from the questionnaire &quot;{importTitle}&quot;. Only the client&apos;s own answers can be quoted (not the
+              labels BriefReady added). Clear the box to paste a different reply.
+            </p>
+          )}
           <div className="mt-1 flex flex-wrap justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
             <span className={tooLong ? 'font-semibold text-rose-700 dark:text-rose-300' : ''}>
               {len.toLocaleString()} / {MAX_REPLY_CHARS.toLocaleString()} characters

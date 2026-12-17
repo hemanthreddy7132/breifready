@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRequest } from '../src/engine/extractor.js';
-import { matchReply } from '../src/engine/replyMatcher.js';
+import { maskOutsideSources, matchReply } from '../src/engine/replyMatcher.js';
 import { applyReply, createChain, latestVersion, versionOutputs } from '../src/engine/versions.js';
 import { buildQuestionnaireReply, DECISION_REPLY_LABELS, labelHintKey } from '../src/engine/questionnaireReply.js';
 import { cleanQuestionnaireText, QUESTIONNAIRE_LIMITS } from '../src/engine/questionnaireLimits.js';
@@ -104,6 +104,29 @@ describe('imported answers in the reply loop', () => {
     const refused = matchReply({ version, replyText, openQuestions, sourceTexts: ['something the client wrote elsewhere'] });
     expect(refused.updates).toEqual([]);
     expect(refused.unverified.some((u) => /inside one of the client's answers/.test(u.reason))).toBe(true);
+  });
+
+  it('an answer that repeats the label word is still read (the extractor never sees the labels)', () => {
+    // Without masking, the extractor quoted "Hosting and domain: Hosting will be…" and "Definition of
+    // done: <b>Done…", which the source check then (correctly) refused, losing both answers.
+    const reply =
+      'Hosting and domain: Hosting will be on SiteGround and we already own sweetcrumb.com.\nDefinition of done: <b>Done</b> when 15 cakes are listed and the order form emails us.';
+    const sources = ['Hosting will be on SiteGround and we already own sweetcrumb.com.', '<b>Done</b> when 15 cakes are listed and the order form emails us.'];
+    const res = matchReply({ version, replyText: reply, openQuestions, sourceTexts: sources });
+    const hosting = res.updates.find((p) => p.decisionKey === 'hostingDomain');
+    expect(hosting?.toStatus).toBe('Confirmed');
+    expect(hosting.quotes.join(' ')).not.toMatch(/Hosting and domain:/);
+    const done = res.updates.find((p) => p.decisionKey === 'definitionOfDone');
+    expect(done).toBeTruthy();
+    expect(done.quotes.join(' ')).not.toMatch(/Definition of done:/);
+    expect(res.unverified).toEqual([]);
+  });
+
+  it('maskOutsideSources keeps the answers and newlines, blanks everything else, same length', () => {
+    const text = 'Budget: $5,000\nNotes: none';
+    const masked = maskOutsideSources(text, ['$5,000']);
+    expect(masked).toHaveLength(text.length);
+    expect(masked).toBe('        $5,000\n           ');
   });
 
   it('AI proposals over imported answers must also quote the client’s answers', () => {

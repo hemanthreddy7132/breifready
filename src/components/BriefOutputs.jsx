@@ -40,6 +40,7 @@ export function BriefOutputs({
   onCopyPrivateLink,
   onDeleteSavedBrief,
   deletingBrief,
+  questionnairePanel = null,
 }) {
   const [newChecklistText, setNewChecklistText] = useState('');
   const [newQuestionText, setNewQuestionText] = useState('');
@@ -420,6 +421,8 @@ export function BriefOutputs({
                 Add
               </button>
             </form>
+
+            {questionnairePanel}
           </>
         )}
       </section>

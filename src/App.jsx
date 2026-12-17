@@ -12,7 +12,9 @@ import { ClientReply } from './components/ClientReply.jsx';
 import { VersionHistory } from './components/VersionHistory.jsx';
 import { SAMPLE_REQUESTS } from './data/sampleRequests.js';
 import { SAMPLE_REPLIES } from './data/sampleReplies.js';
-import { matchReply } from './engine/replyMatcher.js';
+import { matchReply, MAX_REPLY_CHARS } from './engine/replyMatcher.js';
+import { IMPORT_HANDOFF_KEY } from './engine/questionnaireReply.js';
+import { QuestionnaireCreate } from './components/QuestionnaireCreate.jsx';
 import {
   applyReply,
   createChain,
@@ -40,6 +42,26 @@ import {
   loadBrief,
   saveBrief,
 } from './api/client.js';
+
+/** Reads and removes the owner view's import hand-off (localStorage). Returns null if absent or invalid. */
+function takeImportHandoff() {
+  try {
+    const raw = window.localStorage.getItem(IMPORT_HANDOFF_KEY);
+    if (raw === null) return null;
+    window.localStorage.removeItem(IMPORT_HANDOFF_KEY);
+    const h = JSON.parse(raw);
+    const sources = validSources(h?.sourceTexts);
+    if (typeof h?.text !== 'string' || !h.text.trim() || h.text.length > MAX_REPLY_CHARS || !sources) return null;
+    return { text: h.text, sourceTexts: sources, title: typeof h.title === 'string' ? h.title.slice(0, 120) : '' };
+  } catch {
+    return null;
+  }
+}
+
+function validSources(list) {
+  if (!Array.isArray(list) || !list.length || list.length > 30) return null;
+  return list.every((s) => typeof s === 'string' && s.length <= 4000) ? list : null;
+}
 
 export default function App() {
   const [rawText, setRawText] = useState('');
@@ -97,6 +119,10 @@ export default function App() {
   const [confirmNewHistory, setConfirmNewHistory] = useState(false);
   const [confirmDeleteLocal, setConfirmDeleteLocal] = useState(false);
   const [replyAi, setReplyAi] = useState({ loading: false, error: null, proposals: [] });
+  // Questionnaire import (Stage 3): the client's answers; quotes must come from these.
+  const [importSources, setImportSources] = useState(null);
+  const [importTitle, setImportTitle] = useState('');
+  const [pendingImport, setPendingImport] = useState(null);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -193,19 +219,41 @@ export default function App() {
       if (new URLSearchParams(window.location.search).get('brief')) return;
       const res = await storeRef.current.load();
       if (!active) return;
+      // Taken only after the "still mounted" check, so a cancelled effect run cannot lose it.
+      const handoff = takeImportHandoff();
+      let checked = null;
       if (!res.ok) {
         setStorageStatus({ backend: null, error: res.error });
+      } else {
+        setStorageStatus({ backend: res.backend || null, error: null });
+        checked = res.data ? verifyChain(res.data.chain) : null;
+      }
+      if (checked) {
+        const draft = res.data.draft && typeof res.data.draft === 'object' ? res.data.draft : {};
+        setRawText(checked.chain.requestText);
+        setChain(checked.chain);
+        setReplyText(typeof draft.replyText === 'string' ? draft.replyText : '');
+        setReplyDecisions(draft.decisions && typeof draft.decisions === 'object' ? draft.decisions : {});
+        setReplyLabel(typeof draft.label === 'string' ? draft.label.slice(0, 60) : '');
+        setImportSources(validSources(draft.sources));
+        setImportTitle(typeof draft.importTitle === 'string' ? draft.importTitle.slice(0, 120) : '');
+      }
+      if (handoff && checked) {
+        // Answers imported from the owner view go straight into step 7 (nothing is applied).
+        setReplyText(handoff.text);
+        setImportSources(handoff.sourceTexts);
+        setImportTitle(handoff.title);
+        setReplyDecisions({});
+        setReplyLabel('Questionnaire answers');
+        showToast('Questionnaire answers imported into step 7 — review and accept them there');
         return;
       }
-      setStorageStatus({ backend: res.backend || null, error: null });
-      const checked = res.data ? verifyChain(res.data.chain) : null;
+      if (handoff) {
+        setPendingImport(handoff);
+        showToast('Questionnaire answers are waiting in step 7');
+        return;
+      }
       if (!checked) return;
-      const draft = res.data.draft && typeof res.data.draft === 'object' ? res.data.draft : {};
-      setRawText(checked.chain.requestText);
-      setChain(checked.chain);
-      setReplyText(typeof draft.replyText === 'string' ? draft.replyText : '');
-      setReplyDecisions(draft.decisions && typeof draft.decisions === 'object' ? draft.decisions : {});
-      setReplyLabel(typeof draft.label === 'string' ? draft.label.slice(0, 60) : '');
       showToast(
         checked.dropped
           ? `Restored your reply history (${checked.dropped} item(s) that failed verification were removed)`
@@ -227,7 +275,7 @@ export default function App() {
       const res = await storeRef.current.save({
         schema: 1,
         chain,
-        draft: { replyText, decisions: replyDecisions, label: replyLabel },
+        draft: { replyText, decisions: replyDecisions, label: replyLabel, sources: importSources, importTitle },
       });
       if (gen !== storeGenRef.current) {
         await storeRef.current.clear();
@@ -239,7 +287,7 @@ export default function App() {
       });
     }, 250);
     return () => clearTimeout(t);
-  }, [chain, replyText, replyDecisions, replyLabel]);
+  }, [chain, replyText, replyDecisions, replyLabel, importSources, importTitle]);
 
   // Deterministic rule analysis
   const ruleAnalysis = useMemo(() => analyzeRequest(rawText), [rawText]);
@@ -336,6 +384,14 @@ export default function App() {
 
   const aiAvailable = Boolean(backendHealth.online && backendHealth.ai?.available);
   const dbAvailable = Boolean(backendHealth.online && backendHealth.database?.available);
+  const questionnairesAvailable = Boolean(backendHealth.online && backendHealth.questionnaires?.available);
+  const questionnaireUnavailableReason = healthChecking
+    ? 'checking the server'
+    : !backendHealth.online
+      ? 'the server is offline (local mode)'
+      : backendHealth.questionnaires?.reason === 'DATABASE_URL not configured'
+        ? 'this server has no database'
+        : 'the database is not available right now';
   const hasAnalysedContent = Boolean(!analysis.isEmpty || savedBriefInfo);
 
   // AI opt-in & execution
@@ -423,10 +479,10 @@ export default function App() {
   const replyMatch = useMemo(
     () =>
       hasRequest && !requestEdited
-        ? matchReply({ version: matchBase, replyText, openQuestions: questions, aiProposals: replyAi.proposals })
+        ? matchReply({ version: matchBase, replyText, openQuestions: questions, aiProposals: replyAi.proposals, sourceTexts: importSources })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hasRequest, requestEdited, activeVersion, analysis, replyText, questions, replyAi.proposals]
+    [hasRequest, requestEdited, activeVersion, analysis, replyText, questions, replyAi.proposals, importSources]
   );
   const duplicateOf = chainMatches && replyText.trim() ? findDuplicateReply(chain, replyText) : null;
   const sampleForRequest = SAMPLE_REQUESTS.find((s) => s.text === normalizedRequest);
@@ -439,11 +495,31 @@ export default function App() {
     setChain(createChain(rawText, analysis));
   };
 
-  const handleReplyChange = (text) => {
+  /**
+   * @param {string} text
+   * @param {{ sources?: string[]|null, title?: string }} [opts]  pass sources (or null) to replace the
+   *   import state; typing keeps it (quotes must still come from the client's answers) until cleared.
+   */
+  const handleReplyChange = (text, opts) => {
     if (requestEdited) return;
     ensureChain();
     setReplyText(text);
     setReplyAi({ loading: false, error: null, proposals: [] });
+    if (opts && 'sources' in opts) {
+      setImportSources(opts.sources);
+      setImportTitle(opts.title || '');
+    } else if (!text.trim()) {
+      setImportSources(null);
+      setImportTitle('');
+    }
+  };
+
+  const handleUsePendingImport = () => {
+    if (!pendingImport || !hasRequest || requestEdited) return;
+    handleReplyChange(pendingImport.text, { sources: pendingImport.sourceTexts, title: pendingImport.title });
+    setReplyDecisions({});
+    setReplyLabel('Questionnaire answers');
+    setPendingImport(null);
   };
 
   const handleDecide = (id, value) => {
@@ -506,6 +582,8 @@ export default function App() {
       setReplyText('');
       setReplyDecisions({});
       setReplyLabel('');
+      setImportSources(null);
+      setImportTitle('');
       setReplyAi({ loading: false, error: null, proposals: [] });
       showToast(`Version ${res.version.number} created — steps 4–6 now show it`);
     } finally {
@@ -533,6 +611,9 @@ export default function App() {
     storeGenRef.current += 1;
     setChain(null);
     await storeRef.current.clear();
+    setImportSources(null);
+    setImportTitle('');
+    setPendingImport(null);
     setReplyText('');
     setReplyDecisions({});
     setReplyLabel('');
@@ -750,6 +831,15 @@ export default function App() {
             handleCopyText(formatQuestionsAsText(questions), 'Client questions')
           }
           dbAvailable={dbAvailable}
+          questionnairePanel={
+            <QuestionnaireCreate
+              questions={questions}
+              available={questionnairesAvailable}
+              unavailableReason={questionnaireUnavailableReason}
+              onBeforeCreate={ensureChain}
+              onCopy={handleCopyText}
+            />
+          }
           backendOnline={backendHealth.online}
           onOpenSaveModal={() => {
             setSaveError(null);
@@ -766,7 +856,11 @@ export default function App() {
           replyText={replyText}
           onReplyChange={handleReplyChange}
           sampleReply={sampleReply}
-          onUseSampleReply={() => sampleReply && handleReplyChange(sampleReply.text)}
+          onUseSampleReply={() => sampleReply && handleReplyChange(sampleReply.text, { sources: null })}
+          importTitle={importSources ? importTitle || 'questionnaire' : ''}
+          pendingImport={pendingImport}
+          onUsePendingImport={handleUsePendingImport}
+          onDiscardPendingImport={() => setPendingImport(null)}
           match={replyMatch}
           decisions={replyDecisions}
           onDecide={handleDecide}

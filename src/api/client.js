@@ -74,6 +74,7 @@ export async function fetchHealth(options) {
       online: false,
       version: null,
       database: { available: false, reason: res.error },
+      questionnaires: { available: false, reason: res.error },
       ai: { configured: false, available: false, provider: null },
       error: res.error,
     };
@@ -82,6 +83,7 @@ export async function fetchHealth(options) {
     online: true,
     version: res.data.version || '1.0.0',
     database: res.data.database || { available: false },
+    questionnaires: res.data.questionnaires || { available: false, reason: 'Not reported by this server' },
     ai: {
       configured: Boolean(res.data.ai?.configured),
       available: Boolean(res.data.ai?.available),
@@ -191,3 +193,27 @@ export async function deleteBrief(token, options) {
     code: null,
   };
 }
+
+// ----- Client questionnaires (Stage 3). Results are { ok, status, code, error, data }. -----
+const enc = (t) => encodeURIComponent(String(t));
+
+export const createQuestionnaire = (payload, options) =>
+  apiRequest('/api/questionnaires', { method: 'POST', body: payload, timeoutMs: 10000, ...options });
+
+export const getClientQuestionnaire = (token, options) =>
+  apiRequest(`/api/q/${enc(token)}`, { timeoutMs: 10000, ...options });
+
+export const submitQuestionnaireAnswers = (token, payload, options) =>
+  apiRequest(`/api/q/${enc(token)}/answers`, { method: 'POST', body: payload, timeoutMs: 20000, ...options });
+
+export const getOwnerQuestionnaire = (token, options) =>
+  apiRequest(`/api/owner/${enc(token)}`, { timeoutMs: 10000, ...options });
+
+export const reopenQuestionnaire = (token, options) =>
+  apiRequest(`/api/owner/${enc(token)}/reopen`, { method: 'POST', body: {}, timeoutMs: 10000, ...options });
+
+export const revokeQuestionnaire = (token, options) =>
+  apiRequest(`/api/owner/${enc(token)}/revoke`, { method: 'POST', body: {}, timeoutMs: 10000, ...options });
+
+export const deleteQuestionnaire = (token, options) =>
+  apiRequest(`/api/owner/${enc(token)}`, { method: 'DELETE', timeoutMs: 10000, ...options });

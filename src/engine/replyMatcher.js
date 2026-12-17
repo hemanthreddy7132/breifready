@@ -137,7 +137,11 @@ export function matchReply({ version, replyText, openQuestions = [], aiProposals
 
   const items = version.items || [];
   const current = new Map((version.decisions || []).map((d) => [d.key, d]));
-  const reply = analyzeRequest(text);
+  const sources = Array.isArray(sourceTexts) ? sourceTexts.filter((t) => typeof t === 'string' && t.trim()) : null;
+  const inSources = (q) => !sources || sources.some((src) => isExactGroundedQuote(src, q));
+  // With imported answers, the extractor reads only the client's answers: everything else (the labels
+  // BriefReady added) becomes spaces, so offsets and quotes still point into the real reply text.
+  const reply = analyzeRequest(sources ? maskOutsideSources(text, sources) : text);
   const replyDecision = new Map(reply.decisions.map((d) => [d.key, d]));
 
   const updates = [];
@@ -271,8 +275,6 @@ export function matchReply({ version, replyText, openQuestions = [], aiProposals
     newScope.push({ id: proposalId('scope', it.category, [it.quote]), kind: 'newScope', category: it.category, decisionKey: null, title: `${it.category === 'constraint' ? 'Constraint' : 'Responsibility'}: ${it.quote}`, quotes: [it.quote], value: it.quote, toStatus: 'Confirmed', matchedBy: 'extractor' });
   }
 
-  const sources = Array.isArray(sourceTexts) ? sourceTexts.filter((t) => typeof t === 'string' && t.trim()) : null;
-  const inSources = (q) => !sources || sources.some((src) => isExactGroundedQuote(src, q));
   // Optional AI proposals: only for decisions still unanswered, and only if the quote is in the reply.
   for (const p of aiProposals || []) {
     const quote = typeof p?.quote === 'string' ? p.quote : '';
@@ -318,6 +320,17 @@ export function matchReply({ version, replyText, openQuestions = [], aiProposals
   };
   result.nothingMatched = !result.updates.length && !result.changes.length && !result.newScope.length;
   return result;
+}
+
+/** Replaces every character not inside an occurrence of one of `sources` with a space (newlines kept). */
+export function maskOutsideSources(text, sources) {
+  const keep = new Uint8Array(text.length);
+  for (const src of sources) {
+    for (let at = text.indexOf(src); at !== -1; at = text.indexOf(src, at + 1)) keep.fill(1, at, at + src.length);
+  }
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) out += keep[i] || text[i] === '\n' ? text[i] : ' ';
+  return out;
 }
 
 /** Normalised reply text used to detect the same reply pasted twice. */
