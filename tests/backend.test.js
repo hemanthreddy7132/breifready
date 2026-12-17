@@ -35,6 +35,11 @@ function createFakePgPool({ failQueries = false } = {}) {
         return { rows: [{ t: 'questionnaires', a: 'questionnaire_answers' }], rowCount: 1 };
       }
 
+      // Migration 004 check used by /api/health (cloud_projects table present)
+      if (normalized.startsWith('SELECT 1 FROM cloud_projects LIMIT 1')) {
+        return { rows: [], rowCount: 0 };
+      }
+
       if (normalized.startsWith('INSERT INTO briefs')) {
         // Migration 003: only the SHA-256 hash of the token is written.
         if (!normalized.startsWith('INSERT INTO briefs (token_hash,')) throw new Error('briefs insert must write token_hash only');
@@ -130,6 +135,7 @@ describe('BriefReady Backend API (Supertest)', () => {
       database: { available: true },
       ai: { configured: true, available: true, provider: 'gemini', providers: [{ name: 'gemini', label: 'Google Gemini', configured: true, available: true }] },
       questionnaires: { available: true },
+      cloudProjects: { available: true },
     });
   });
 

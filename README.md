@@ -25,7 +25,19 @@ It works without an account. The core review runs entirely in the browser; a sma
 | 7. Paste the client's reply | Paste the reply (or import questionnaire answers) | Proposed updates, each quoting the reply; **Changed** and **New scope** flagged; nothing applies until you accept |
 | 8. Version history | Compare, restore, copy "what changed" | One version per applied reply, kept in this browser |
 
-You can also **download** steps 4–6 as Markdown or plain text, and **save** a brief to a private link that expires after 30 days.
+You can also **download** steps 4–6 as a multi-page **PDF**, Markdown, or plain text, and **save** a brief to a private link that expires after 30 days.
+
+## Round 3 Major Features
+
+In addition to the core 8-step workflow and the three Round 2 commitments (client reply loop with version history, shareable client questionnaire, and extractor accuracy benchmark), BriefReady includes seven integrated collaboration and risk-control features:
+
+1. **Scope Change Analysis** (`src/engine/scopeAnalysis.js`, `src/components/ScopeChangePanel.jsx`): Compares Version 1 against later versions or any newly pasted client message, highlights added/modified/removed requirements with exact before-and-after quotes, flags factual scope-creep signals (without inventing cost or time estimates), and tracks freelancer acknowledgements.
+2. **Conflict Detection** (`src/engine/conflictDetector.js`, `src/components/ConflictDetectorPanel.jsx`): Detects contradictory client statements (budgets, timelines, page/revision quantities, competing platforms, login/role contradictions, and affirmative vs. negated features), shows both exact quotes with an explanation, and lets the freelancer choose Statement A, choose Statement B, or flag for client clarification without ever guessing automatically.
+3. **Professional Multi-Page PDF Export** (`src/engine/pdfExport.js`, `src/components/ExportBar.jsx`): Generates a branded, multi-page `.pdf` brief directly in the browser (lazy-loaded via `pdf-lib`) including confirmed/unclear/missing requirements, deliverables checklist, open questions, approval status, version history, and page numbers.
+4. **Client Approval Workflow** (`server/cloudProjects.js`, `src/pages/ClientWorkspace.jsx`): Clients review the exact brief version via a token-gated link and either **Approve** or **Request Clarification** with full approval history and freelancer notifications. Updating the brief to a new version automatically resets approval to pending so changes require fresh sign-off.
+5. **Cloud Version History** (`server/migrations/004_create_cloud_projects.sql`, `server/cloudProjectStore.js`, `src/components/CloudSyncPanel.jsx`): Optional PostgreSQL-backed sync for version chains, manual edits, and client responses with optimistic concurrency control (`409 VERSION_CONFLICT` protection) and SHA-256 hashed 32-byte tokens.
+6. **Client Live Workspace** (`/workspace/:clientToken`, `src/pages/ClientWorkspace.jsx`): Responsive client-facing page showing current brief status, confirmed scope, deliverables, freelancer progress updates, open questions (with direct answer submission importable into Step 7), and approval controls — strictly isolating private freelancer notes and owner controls.
+7. **Secure Device Pairing** (`/pair`, `src/pages/PairDevice.jsx`, `src/components/CloudSyncPanel.jsx`): QR-code and short-lived (5-minute) 6-digit pairing codes with brute-force rate limiting, explicit owner approval/denial, revocable per-device tokens, and instant device revocation.
 
 ## Try it in 60 seconds (for judges)
 

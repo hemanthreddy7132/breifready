@@ -88,6 +88,12 @@ export function loadConfig(overrides = {}) {
     qnSubmitGlobal: Math.max(1, Number(env.QN_SUBMIT_GLOBAL || 300)),
     qnAnswersBodyLimit: env.QN_ANSWERS_BODY_LIMIT || '512kb',
     qnRetentionDays: Math.max(0, Number(env.QN_RETENTION_DAYS ?? QUESTIONNAIRE_LIMITS.retentionDays)),
+    // Cloud projects & device pairing (Round 3)
+    cloudProjectBodyLimit: env.CLOUD_PROJECT_BODY_LIMIT || '512kb',
+    cloudWritePerIp: Math.max(1, Number(env.CLOUD_WRITE_PER_IP || 60)),
+    cloudWriteGlobal: Math.max(1, Number(env.CLOUD_WRITE_GLOBAL || 600)),
+    clientActionPerIp: Math.max(1, Number(env.CLIENT_ACTION_PER_IP || 20)),
+    pairAttemptPerIp: Math.max(1, Number(env.PAIR_ATTEMPT_PER_IP || 8)),
   };
 }
 

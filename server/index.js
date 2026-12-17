@@ -3,6 +3,7 @@ import { cleanupExpiredBriefs, createPool, runMigrations } from './db.js';
 import { getAiConfiguration } from './aiService.js';
 import { createApp } from './app.js';
 import { createPgQuestionnaireStore } from './questionnaireStore.js';
+import { createPgCloudProjectStore } from './cloudProjectStore.js';
 
 async function start() {
   const config = loadConfig();
@@ -15,10 +16,15 @@ async function start() {
 
   const pool = createPool(config.databaseUrl);
   const questionnaireStore = pool ? createPgQuestionnaireStore(pool) : null;
+  const cloudProjectStore = pool ? createPgCloudProjectStore(pool) : null;
   const cleanupQuestionnaires = async () => {
     // Before migration 002 has run the table does not exist yet: skip quietly.
     if (!questionnaireStore || !(await questionnaireStore.health()).available) return 0;
     return questionnaireStore.cleanupExpired(config.qnRetentionDays);
+  };
+  const cleanupCloudProjects = async () => {
+    if (!cloudProjectStore || !(await cloudProjectStore.health()).available) return 0;
+    return cloudProjectStore.cleanupExpired();
   };
 
   if (pool) {
@@ -26,7 +32,8 @@ async function start() {
       await runMigrations(pool);
       const purged = await cleanupExpiredBriefs(pool);
       const purgedQ = await cleanupQuestionnaires();
-      console.log(`[DB] Connected & migrations ready (expired briefs cleaned: ${purged}, expired questionnaires cleaned: ${purgedQ}).`);
+      const purgedP = await cleanupCloudProjects();
+      console.log(`[DB] Connected & migrations ready (expired briefs: ${purged}, questionnaires: ${purgedQ}, cloud projects: ${purgedP}).`);
     } catch (err) {
       console.warn(
         `[DB] Warning: PostgreSQL unavailable at startup (${err?.code || err?.message}). Save brief will stay unavailable while core/AI endpoints run.`
@@ -40,7 +47,7 @@ async function start() {
     console.log('[AI] No configured AI provider API key set; starting with rule-based extraction only.');
   }
 
-  const { app } = createApp({ config, pool, questionnaireStore });
+  const { app } = createApp({ config, pool, questionnaireStore, cloudProjectStore });
 
   const server = app.listen(config.port, config.host, () => {
     console.log(`[BriefReady API] Listening on http://${config.host}:${config.port}`);
@@ -52,6 +59,7 @@ async function start() {
         try {
           await cleanupExpiredBriefs(pool);
           await cleanupQuestionnaires();
+          await cleanupCloudProjects();
         } catch {
           // Ignore transient DB outages; next tick will retry
         }

@@ -19,6 +19,10 @@ import { IMPORT_HANDOFF_KEY } from './engine/questionnaireReply.js';
 import { QuestionnaireCreate } from './components/QuestionnaireCreate.jsx';
 import { HowItWorks } from './components/HowItWorks.jsx';
 import { ExportBar } from './components/ExportBar.jsx';
+import { ScopeChangePanel } from './components/ScopeChangePanel.jsx';
+import { ConflictDetectorPanel } from './components/ConflictDetectorPanel.jsx';
+import { CloudSyncPanel } from './components/CloudSyncPanel.jsx';
+import { detectConflicts } from './engine/conflictDetector.js';
 import {
   applyManualEditsToOutputs,
   applyReply,
@@ -116,6 +120,11 @@ export default function App() {
 
   const [toastMessage, setToastMessage] = useState('');
   const skipNextDerivedSyncRef = useRef(false);
+
+  // Round 3: Scope Change Analysis acknowledgements, Conflict resolutions, and Cloud Approval metadata
+  const [acknowledgedScopeIds, setAcknowledgedScopeIds] = useState([]);
+  const [conflictResolutions, setConflictResolutions] = useState({});
+  const [cloudApproval, setCloudApproval] = useState(null);
 
   // Client reply loop (Stage 2): versions live in this browser only.
   const storeRef = useRef(null);
@@ -876,6 +885,52 @@ export default function App() {
     ]);
   };
 
+  const detectedConflicts = useMemo(() => {
+    if (!hasAnalysedContent) return [];
+    return detectConflicts({ requestText: analysis.rawText, replyText });
+  }, [hasAnalysedContent, analysis.rawText, replyText]);
+
+  const handleResolveConflict = (conflictId, nextState, conflict) => {
+    setConflictResolutions((prev) => ({ ...prev, [conflictId]: nextState }));
+    if (conflict?.decisionKey && (nextState === 'keep_a' || nextState === 'keep_b')) {
+      const chosen = nextState === 'keep_a' ? conflict.statementA?.quote : conflict.statementB?.quote;
+      if (chosen) {
+        handleUpdateBriefField(conflict.decisionKey, chosen);
+        showToast(`Applied chosen statement to ${conflict.title}.`);
+      }
+    } else if (nextState === 'flagged') {
+      showToast('Conflict flagged for client clarification.');
+    }
+  };
+
+  const baselineVersionForScope = useMemo(() => {
+    if (!hasAnalysedContent) return null;
+    if (chainMatches && chain?.versions?.length) return chain.versions[0];
+    return {
+      number: 1,
+      label: 'Original request',
+      items: analysis.items,
+      decisions: analysis.decisions,
+      manualEdits,
+    };
+  }, [hasAnalysedContent, chainMatches, chain, analysis.items, analysis.decisions, manualEdits]);
+
+  const cloudReadyChain = useMemo(() => {
+    if (!hasAnalysedContent) return null;
+    if (chainMatches && chain) return chain;
+    return createChain(analysis.rawText, analysis, new Date(), manualEdits);
+  }, [hasAnalysedContent, chainMatches, chain, analysis, manualEdits]);
+
+  const handlePullCloudChain = (incomingChain) => {
+    const verified = verifyChain(incomingChain);
+    if (!verified?.chain) return;
+    setRawText(verified.chain.requestText);
+    setChain(verified.chain);
+    const latest = latestVersion(verified.chain);
+    setManualEdits(normalizeManualEdits(latest?.manualEdits));
+    showToast(`Loaded Version ${latest?.number || 1} from cloud.`);
+  };
+
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       <Header
@@ -972,6 +1027,14 @@ export default function App() {
           isEmpty={analysis.isEmpty}
         />
 
+        {/* Conflict Detection (shows whenever contradictory statements are found) */}
+        <ConflictDetectorPanel
+          conflicts={detectedConflicts}
+          resolutions={conflictResolutions}
+          onResolveConflict={handleResolveConflict}
+          onCopyConflictQuestion={(q) => handleCopyText(q, 'Conflict clarifying question')}
+        />
+
         {/* 3. Suggested options */}
         <GuidedOptions
           detectedTypeInfo={detectedTypeInfo}
@@ -1052,6 +1115,13 @@ export default function App() {
           briefFields={briefFields}
           checklist={checklist}
           questions={questions}
+          items={matchBase.items}
+          decisions={matchBase.decisions}
+          versions={chainMatches && chain ? chain.versions : []}
+          versionNumber={activeVersion?.number || 1}
+          projectType={detectedTypeInfo?.label || ''}
+          approval={cloudApproval}
+          conflicts={detectedConflicts}
           onExported={(name) => showToast(`Downloaded ${name}`)}
         />
 
@@ -1096,6 +1166,41 @@ export default function App() {
           confirmDelete={confirmDeleteLocal}
           onCancelDelete={() => setConfirmDeleteLocal(false)}
           busy={applyingReply}
+        />
+
+        {/* Scope Change Analysis (Feature 1) */}
+        <ScopeChangePanel
+          hasAnalysedContent={hasAnalysedContent}
+          baselineVersion={baselineVersionForScope}
+          currentVersion={activeVersion || baselineVersionForScope}
+          openQuestions={questions}
+          acknowledgedIds={acknowledgedScopeIds}
+          onToggleAcknowledge={(id) =>
+            setAcknowledgedScopeIds((prev) =>
+              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+            )
+          }
+          onAcknowledgeAll={(ids) =>
+            setAcknowledgedScopeIds((prev) => Array.from(new Set([...prev, ...ids])))
+          }
+          onCopyReport={(text) => handleCopyText(text, 'Scope change report')}
+        />
+
+        {/* Cloud Version History, Client Approval, Live Workspace & Secure Device Pairing (Features 4–7) */}
+        <CloudSyncPanel
+          hasAnalysedContent={hasAnalysedContent}
+          cloudAvailable={Boolean(
+            backendHealth.online &&
+              (backendHealth.cloudProjects?.available ?? backendHealth.database?.available)
+          )}
+          chain={cloudReadyChain}
+          briefTitle={briefFields.find((f) => f.key === 'deliverable')?.value !== 'To be confirmed'
+            ? briefFields.find((f) => f.key === 'deliverable')?.value
+            : 'Project Brief'}
+          onPullCloudChain={handlePullCloudChain}
+          onImportClientAnswers={(text) => handleReplyChange(text, { sources: null })}
+          onApprovalChange={setCloudApproval}
+          onNotify={showToast}
         />
 
         <AccuracyPanel />
