@@ -137,6 +137,31 @@ export function createChain(requestText, analysis, now = new Date(), manualEdits
   };
 }
 
+export function normalizeAcknowledgedScopeIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const id of raw) {
+    if (typeof id === 'string' && id.trim() && !seen.has(id.trim())) {
+      seen.add(id.trim());
+      out.push(id.trim().slice(0, 120));
+    }
+  }
+  return out;
+}
+
+const VALID_CONFLICT_STATES = new Set(['open', 'flagged', 'keep_a', 'keep_b']);
+export function normalizeConflictResolutions(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof k === 'string' && k.trim() && VALID_CONFLICT_STATES.has(v)) {
+      out[k.trim().slice(0, 120)] = v;
+    }
+  }
+  return out;
+}
+
 /** Updates the latest version's manual edits in-place (preserving version history). */
 export function updateLatestManualEdits(chain, manualEdits) {
   if (!chain || !Array.isArray(chain.versions) || !chain.versions.length) return chain;
@@ -449,5 +474,7 @@ export function verifyChain(raw) {
     }
     v.manualEdits = normalizeManualEdits(v.manualEdits);
   }
+  chain.acknowledgedScopeIds = normalizeAcknowledgedScopeIds(chain.acknowledgedScopeIds);
+  chain.conflictResolutions = normalizeConflictResolutions(chain.conflictResolutions);
   return { chain, dropped };
 }

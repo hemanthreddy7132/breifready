@@ -94,6 +94,7 @@ export function loadConfig(overrides = {}) {
     cloudWriteGlobal: Math.max(1, Number(env.CLOUD_WRITE_GLOBAL || 600)),
     clientActionPerIp: Math.max(1, Number(env.CLIENT_ACTION_PER_IP || 20)),
     pairAttemptPerIp: Math.max(1, Number(env.PAIR_ATTEMPT_PER_IP || 8)),
+    pairAttemptGlobal: Math.max(1, Number(env.PAIR_ATTEMPT_GLOBAL || 60)),
   };
 }
 

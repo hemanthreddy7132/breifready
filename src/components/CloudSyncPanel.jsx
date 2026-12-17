@@ -60,6 +60,7 @@ export function CloudSyncPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [conflictLatest, setConflictLatest] = useState(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   // Device pairing state
   const [activePair, setActivePair] = useState(null); // { pairId, code, expiresAt, qrDataUrl }
@@ -77,6 +78,15 @@ export function CloudSyncPanel({
     }
   };
 
+  const computeUnsynced = (proj, localChain) => {
+    if (!proj || !localChain) return false;
+    try {
+      return JSON.stringify(localChain) !== JSON.stringify(proj.chain);
+    } catch {
+      return false;
+    }
+  };
+
   const applyProject = (p) => {
     setProject(p);
     setPrivateNotes(p?.privateNotes || '');
@@ -87,10 +97,23 @@ export function CloudSyncPanel({
             approvedVersion: p.approvedVersion,
             updatedAt: p.updatedAt,
             clientName: p.approvals?.[0]?.clientName || '',
+            unsyncedChanges: computeUnsynced(p, chain),
           }
         : null
     );
   };
+
+  // Keep PDF approval status in sync with whether local edits diverge from the synced cloud chain
+  useEffect(() => {
+    if (!project) return;
+    onApprovalChange?.({
+      status: project.approvalStatus,
+      approvedVersion: project.approvedVersion,
+      updatedAt: project.updatedAt,
+      clientName: project.approvals?.[0]?.clientName || '',
+      unsyncedChanges: computeUnsynced(project, chain),
+    });
+  }, [project, chain]);
 
   const refreshFromCloud = async (tok = ownerToken, { pullChain = false } = {}) => {
     if (!tok || !cloudAvailable) return;
@@ -141,8 +164,8 @@ export function CloudSyncPanel({
     onNotify?.('Cloud version history & Client Live Workspace created.');
   };
 
-  const handlePushUpdate = async ({ extraProgress } = {}) => {
-    if (!ownerToken || !project || !chain) return;
+  const handlePushUpdate = async ({ extraProgress, metadataOnly = false } = {}) => {
+    if (!ownerToken || !project || (!chain && !metadataOnly)) return;
     setBusy(true);
     setError('');
     setConflictLatest(null);
@@ -152,8 +175,9 @@ export function CloudSyncPanel({
 
     const res = await updateOwnerProject(ownerToken, {
       expectedVersion: project.latestVersion,
+      expectedSyncSeq: project.syncSeq,
       title: briefTitle || project.title,
-      chain,
+      ...(metadataOnly ? {} : { chain }),
       privateNotes,
       progressUpdates: nextProgress,
     });
@@ -168,7 +192,11 @@ export function CloudSyncPanel({
       return;
     }
     applyProject(res.data.project);
-    onNotify?.(`Synced Version ${res.data.project.latestVersion} to cloud.`);
+    onNotify?.(
+      metadataOnly
+        ? 'Updated project notes / progress without altering brief approval.'
+        : `Synced Version ${res.data.project.latestVersion} to cloud.`
+    );
   };
 
   const handleAddProgressUpdate = async (e) => {
@@ -181,7 +209,16 @@ export function CloudSyncPanel({
       createdAt: new Date().toISOString(),
     };
     setNewProgressText('');
-    await handlePushUpdate({ extraProgress: upd });
+    await handlePushUpdate({ extraProgress: upd, metadataOnly: true });
+  };
+
+  const handleDisconnectLocal = () => {
+    persistTokens('', '');
+    applyProject(null);
+    setActivePair(null);
+    setConfirmDisconnect(false);
+    setError('');
+    onNotify?.('Disconnected this browser from cloud sync. Your cloud project and other devices remain intact.');
   };
 
   const handleRequestApproval = async () => {
@@ -331,14 +368,45 @@ export function CloudSyncPanel({
               >
                 Pull Latest
               </button>
-              <button
-                type="button"
-                data-testid="cloud-delete-btn"
-                onClick={handleDeleteCloud}
-                className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
-              >
-                Delete Cloud Project
-              </button>
+              {!confirmDisconnect ? (
+                <button
+                  type="button"
+                  data-testid="cloud-disconnect-btn"
+                  onClick={() => setConfirmDisconnect(true)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  Disconnect this device
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs dark:border-amber-800 dark:bg-amber-950/40">
+                  <span className="text-amber-900 dark:text-amber-200">Disconnect browser only?</span>
+                  <button
+                    type="button"
+                    data-testid="cloud-disconnect-confirm-btn"
+                    onClick={handleDisconnectLocal}
+                    className="rounded bg-amber-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-800"
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDisconnect(false)}
+                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+              {project.accessRole !== 'paired_device' && (
+                <button
+                  type="button"
+                  data-testid="cloud-delete-btn"
+                  onClick={handleDeleteCloud}
+                  className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
+                >
+                  Delete Cloud Project
+                </button>
+              )}
             </>
           )}
         </div>
@@ -524,15 +592,21 @@ export function CloudSyncPanel({
             <div className="border-t border-slate-200 pt-2.5 dark:border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold text-slate-900 dark:text-white">Secure Device Pairing</h3>
-                <button
-                  type="button"
-                  data-testid="generate-pair-code-btn"
-                  disabled={busy}
-                  onClick={handleStartPairing}
-                  className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-300"
-                >
-                  Generate QR &amp; 6-Digit Code
-                </button>
+                {project.accessRole !== 'paired_device' ? (
+                  <button
+                    type="button"
+                    data-testid="generate-pair-code-btn"
+                    disabled={busy}
+                    onClick={handleStartPairing}
+                    className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-300"
+                  >
+                    Generate QR &amp; 6-Digit Code
+                  </button>
+                ) : (
+                  <span className="rounded bg-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    Paired device (owner manages pairing)
+                  </span>
+                )}
               </div>
 
               {activePair && (

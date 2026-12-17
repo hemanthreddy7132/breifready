@@ -13,7 +13,7 @@ import request from 'supertest';
 import { PDFDocument } from 'pdf-lib';
 import { analyzeRequest } from '../src/engine/extractor.js';
 import { buildBriefOutputs } from '../src/engine/briefBuilder.js';
-import { createChain } from '../src/engine/versions.js';
+import { createChain, verifyChain } from '../src/engine/versions.js';
 import { analyzeScopeChanges, formatScopeReportAsText } from '../src/engine/scopeAnalysis.js';
 import { detectConflicts } from '../src/engine/conflictDetector.js';
 import { buildBriefPdf } from '../src/engine/pdfExport.js';
@@ -205,17 +205,54 @@ describe('Features 4, 5, 6, 7: Cloud Version History, Approvals, Client Live Wor
     expect(staleUpdate.body.code).toBe('VERSION_CONFLICT');
     expect(staleUpdate.body.latest.latestVersion).toBe(1);
 
+    // Metadata-only update (privateNotes + progressUpdates, no chain change) preserves approval & version!
+    const metaUpdate = await request(app)
+      .put(`/api/projects/owner/${ownerToken}`)
+      .send({
+        expectedVersion: 1,
+        expectedSyncSeq: ownerCheck.body.project.syncSeq,
+        privateNotes: 'Updated internal note',
+        progressUpdates: [{ id: 'u2', status: 'on_track', text: 'Wireframes done' }],
+      });
+    expect(metaUpdate.status).toBe(200);
+    expect(metaUpdate.body.project.latestVersion).toBe(1);
+    expect(metaUpdate.body.project.approvalStatus).toBe('approved');
+    expect(metaUpdate.body.project.syncSeq).toBe(ownerCheck.body.project.syncSeq + 1);
+
+    // Stale expectedSyncSeq on metadata update is caught with 409 VERSION_CONFLICT
+    const staleMeta = await request(app)
+      .put(`/api/projects/owner/${ownerToken}`)
+      .send({ expectedSyncSeq: 1, privateNotes: 'Stale note' });
+    expect(staleMeta.status).toBe(409);
+    expect(staleMeta.body.code).toBe('VERSION_CONFLICT');
+
+    // Real brief-content change (modified chain) bumps latestVersion and resets approval to pending_approval
+    const chainV2 = {
+      ...chain,
+      versions: [
+        ...chain.versions,
+        { ...chain.versions[0], number: 2, label: 'Client reply 1' },
+      ],
+    };
     const v2Res = await request(app)
       .put(`/api/projects/owner/${ownerToken}`)
-      .send({ expectedVersion: 1, chain });
+      .send({ expectedVersion: 1, expectedSyncSeq: metaUpdate.body.project.syncSeq, chain: chainV2 });
     expect(v2Res.status).toBe(200);
     expect(v2Res.body.project.latestVersion).toBe(2);
     expect(v2Res.body.project.approvalStatus).toBe('pending_approval');
 
-    // 7. Secure Device Pairing: start -> request -> pending before approval -> approve -> claim once -> access -> revoke
+    // 7. Secure Device Pairing: start -> old code invalidated on new start -> request -> pending -> approve -> claim once -> paired-device RBAC -> revoke
+    const oldPairStart = await request(app).post(`/api/projects/owner/${ownerToken}/pair/start`);
+    expect(oldPairStart.status).toBe(201);
     const pairStart = await request(app).post(`/api/projects/owner/${ownerToken}/pair/start`);
     expect(pairStart.status).toBe(201);
     expect(pairStart.body.code).toMatch(/^\d{6}$/);
+
+    // Previous open code must be invalidated immediately
+    const oldCodeAttempt = await request(app)
+      .post('/api/pair/request')
+      .send({ code: oldPairStart.body.code, deviceName: 'Stale Device' });
+    expect(oldCodeAttempt.status).toBe(404);
 
     const pairReq = await request(app)
       .post('/api/pair/request')
@@ -229,28 +266,39 @@ describe('Features 4, 5, 6, 7: Cloud Version History, Approvals, Client Live Wor
     expect(earlyClaim.body.status).toBe('pending_approval');
     expect(earlyClaim.body.deviceToken).toBeUndefined();
 
-    // Owner explicitly approves
+    // Owner explicitly approves (does NOT generate/return deviceToken here)
     const approvePair = await request(app)
       .post(`/api/projects/owner/${ownerToken}/pair/${pairId}/decision`)
       .send({ approve: true });
     expect(approvePair.status).toBe(200);
-    const { deviceId } = approvePair.body;
+    expect(approvePair.body.deviceToken).toBeUndefined();
 
-    // Secondary device claims token ONCE
-    const finalClaim = await request(app).post('/api/pair/claim').send({ pairId, claimSecret });
-    expect(finalClaim.status).toBe(200);
-    expect(finalClaim.body.status).toBe('claimed');
-    const { deviceToken } = finalClaim.body;
+    // Concurrent claim attempts: exactly 1 succeeds with deviceToken, duplicate gets 409 ALREADY_CLAIMED
+    const [claimA, claimB] = await Promise.all([
+      request(app).post('/api/pair/claim').send({ pairId, claimSecret }),
+      request(app).post('/api/pair/claim').send({ pairId, claimSecret }),
+    ]);
+    const winner = [claimA, claimB].find((r) => r.status === 200);
+    const loser = [claimA, claimB].find((r) => r.status === 409);
+    expect(winner).toBeTruthy();
+    expect(loser).toBeTruthy();
+    expect(winner.body.status).toBe('claimed');
+    const { deviceToken, deviceId } = winner.body;
     expect(deviceToken).toHaveLength(43);
+    expect(deviceId).toBeTruthy();
 
-    // Replaying claim fails
-    const replayClaim = await request(app).post('/api/pair/claim').send({ pairId, claimSecret });
-    expect(replayClaim.status).toBe(409);
-
-    // Paired device can read the synced project
+    // Paired device CAN read & sync, and request approval
     const devRead = await request(app).get(`/api/projects/owner/${deviceToken}`);
     expect(devRead.status).toBe(200);
     expect(devRead.body.project.accessRole).toBe('paired_device');
+
+    // Paired device CANNOT perform owner-only admin actions (403 FORBIDDEN)
+    expect((await request(app).delete(`/api/projects/owner/${deviceToken}`)).status).toBe(403);
+    expect((await request(app).post(`/api/projects/owner/${deviceToken}/pair/start`)).status).toBe(403);
+    expect(
+      (await request(app).post(`/api/projects/owner/${deviceToken}/pair/${pairId}/decision`).send({ approve: true })).status
+    ).toBe(403);
+    expect((await request(app).post(`/api/projects/owner/${deviceToken}/devices/${deviceId}/revoke`)).status).toBe(403);
 
     // Owner revokes paired device -> immediately blocked!
     const revokeRes = await request(app).post(`/api/projects/owner/${ownerToken}/devices/${deviceId}/revoke`);
@@ -265,14 +313,98 @@ describe('Features 4, 5, 6, 7: Cloud Version History, Approvals, Client Live Wor
     expect(afterDel.status).toBe(404);
   });
 
-  it('rate limits brute-force 6-digit pairing attempts', async () => {
-    const { app } = makeServer({ PAIR_ATTEMPT_PER_IP: '2' });
-    const r1 = await request(app).post('/api/pair/request').send({ code: '111111', deviceName: 'Attacker' });
-    const r2 = await request(app).post('/api/pair/request').send({ code: '222222', deviceName: 'Attacker' });
-    const r3 = await request(app).post('/api/pair/request').send({ code: '333333', deviceName: 'Attacker' });
+  it('rate limits brute-force 6-digit pairing attempts both per-IP and globally across IPs', async () => {
+    const { app } = makeServer({ PAIR_ATTEMPT_PER_IP: '2', PAIR_ATTEMPT_GLOBAL: '3' });
+    const r1 = await request(app).post('/api/pair/request').set('X-Forwarded-For', '203.0.113.10').send({ code: '111111', deviceName: 'Attacker' });
+    const r2 = await request(app).post('/api/pair/request').set('X-Forwarded-For', '203.0.113.10').send({ code: '222222', deviceName: 'Attacker' });
+    const r3 = await request(app).post('/api/pair/request').set('X-Forwarded-For', '203.0.113.10').send({ code: '333333', deviceName: 'Attacker' });
     expect(r1.status).toBe(404);
     expect(r2.status).toBe(404);
     expect(r3.status).toBe(429);
     expect(r3.body.code).toBe('RATE_LIMITED');
+
+    // A different IP hits the global cap after 1 more request (total 3 global)
+    const r4 = await request(app).post('/api/pair/request').set('X-Forwarded-For', '203.0.113.11').send({ code: '444444', deviceName: 'Bot2' });
+    const r5 = await request(app).post('/api/pair/request').set('X-Forwarded-For', '203.0.113.12').send({ code: '555555', deviceName: 'Bot3' });
+    expect(r4.status).toBe(404);
+    expect(r5.status).toBe(429);
+    expect(r5.body.code).toBe('RATE_LIMITED');
+  });
+
+  it('filters internal ai-rejected items and rejectedQuote/validationError fields from GET /api/workspace/:clientToken (Issue 7)', async () => {
+    const { app } = makeServer();
+    const analysis = analyzeRequest(BASE_REQ);
+    const chain = createChain(BASE_REQ, analysis, new Date('2026-06-01T00:00:00Z'));
+    chain.versions[0].items.push(
+      {
+        id: 'ai-rej-1',
+        label: 'Missing',
+        title: 'Hallucinated SLA',
+        quote: '',
+        source: 'ai-rejected',
+        rejectedQuote: '99.99% uptime',
+        validationError: 'Not a verbatim substring',
+      },
+      {
+        id: 'clean-1',
+        label: 'Confirmed',
+        title: 'Verified note',
+        quote: 'contact form',
+        rejectedQuote: 'LEAKED_INTERNAL_REJECTED',
+        validationError: 'LEAKED_INTERNAL_ERROR',
+      }
+    );
+
+    const created = await request(app).post('/api/projects').send({ title: 'Filter Test', chain });
+    expect(created.status).toBe(201);
+    const wsRes = await request(app).get(`/api/workspace/${created.body.clientToken}`);
+    expect(wsRes.status).toBe(200);
+    const serialized = JSON.stringify(wsRes.body.workspace);
+    expect(serialized).not.toContain('ai-rejected');
+    expect(serialized).not.toContain('Hallucinated SLA');
+    expect(serialized).not.toContain('LEAKED_INTERNAL_REJECTED');
+    expect(serialized).not.toContain('LEAKED_INTERNAL_ERROR');
+  });
+
+  it('PDF approval banner warns on unsynced local edits and shows CLIENT APPROVED only when synced (Issue 5)', async () => {
+    const a = analyzeRequest(BASE_REQ);
+    const outputs = buildBriefOutputs(a.items, a.decisions);
+
+    const unsyncedPdf = await buildBriefPdf({
+      briefFields: outputs.briefFields,
+      checklist: outputs.checklist,
+      questions: outputs.questions,
+      versionNumber: 1,
+      approval: { status: 'approved', approvedVersion: 1, clientName: 'Alex', unsyncedChanges: true },
+    });
+    const syncedPdf = await buildBriefPdf({
+      briefFields: outputs.briefFields,
+      checklist: outputs.checklist,
+      questions: outputs.questions,
+      versionNumber: 1,
+      approval: { status: 'approved', approvedVersion: 1, clientName: 'Alex', unsyncedChanges: false },
+    });
+
+    // Both produce valid PDF binaries with distinct content
+    expect(Buffer.from(unsyncedPdf.bytes.slice(0, 5)).toString('ascii')).toBe('%PDF-');
+    expect(Buffer.from(syncedPdf.bytes.slice(0, 5)).toString('ascii')).toBe('%PDF-');
+    expect(Buffer.compare(Buffer.from(unsyncedPdf.bytes), Buffer.from(syncedPdf.bytes))).not.toBe(0);
+  });
+
+  it('persists acknowledgedScopeIds and conflictResolutions in verifyChain with legacy compatibility (Issue 6)', () => {
+    const a = analyzeRequest(BASE_REQ);
+    const chain = createChain(BASE_REQ, a, new Date('2026-06-01T00:00:00Z'));
+
+    // Legacy chain without the new fields defaults cleanly
+    const legacyVerified = verifyChain(JSON.parse(JSON.stringify(chain)));
+    expect(legacyVerified.chain.acknowledgedScopeIds).toEqual([]);
+    expect(legacyVerified.chain.conflictResolutions).toEqual({});
+
+    // Chain with acknowledgements and conflict resolutions survives serialization/rehydration
+    chain.acknowledgedScopeIds = ['sc-added-1', 'sc-modified-2'];
+    chain.conflictResolutions = { 'cf-budget-1': 'keep_a', 'cf-roles-2': 'flagged', 'bad-val': 'invalid' };
+    const verified = verifyChain(JSON.parse(JSON.stringify(chain)));
+    expect(verified.chain.acknowledgedScopeIds).toEqual(['sc-added-1', 'sc-modified-2']);
+    expect(verified.chain.conflictResolutions).toEqual({ 'cf-budget-1': 'keep_a', 'cf-roles-2': 'flagged' });
   });
 });

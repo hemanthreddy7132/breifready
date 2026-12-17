@@ -211,14 +211,17 @@ export async function buildBriefPdf({
   // Approval Status Callout (if present)
   if (approval && approval.status && approval.status !== 'draft') {
     ensureSpace(34);
-    const statusLabel =
-      approval.status === 'approved'
+    const isUnsyncedOutdated = Boolean(approval.unsyncedChanges) && approval.status === 'approved';
+    const statusLabel = isUnsyncedOutdated
+      ? `UNSYNCED LOCAL EDITS - Approval for Version ${approval.approvedVersion || versionNumber} is outdated.`
+      : approval.status === 'approved'
         ? `CLIENT APPROVED (Version ${approval.approvedVersion || versionNumber})`
         : approval.status === 'clarification_requested'
           ? 'CLARIFICATION REQUESTED BY CLIENT'
           : 'PENDING CLIENT APPROVAL';
-    const statusColor =
-      approval.status === 'approved'
+    const statusColor = isUnsyncedOutdated
+      ? COLOR_AMBER
+      : approval.status === 'approved'
         ? COLOR_GREEN
         : approval.status === 'clarification_requested'
           ? COLOR_ROSE
@@ -233,8 +236,8 @@ export async function buildBriefPdf({
       borderColor: statusColor,
       borderWidth: 1,
     });
-    const detail = approval.clientName ? ` — ${approval.clientName}` : '';
-    const at = approval.updatedAt ? ` (${String(approval.updatedAt).slice(0, 10)})` : '';
+    const detail = !isUnsyncedOutdated && approval.clientName ? ` — ${approval.clientName}` : '';
+    const at = !isUnsyncedOutdated && approval.updatedAt ? ` (${String(approval.updatedAt).slice(0, 10)})` : '';
     page.drawText(sanitizePdfText(`${statusLabel}${detail}${at}`), {
       x: MARGIN + 10,
       y: y - 10,

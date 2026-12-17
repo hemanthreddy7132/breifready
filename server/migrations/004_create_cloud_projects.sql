@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS cloud_projects (
   client_token_hash BYTEA UNIQUE NOT NULL,
   title TEXT NOT NULL,
   latest_version INTEGER NOT NULL DEFAULT 1,
+  sync_seq INTEGER NOT NULL DEFAULT 1,
   approval_status TEXT NOT NULL DEFAULT 'draft',
   approved_version INTEGER,
   chain_json JSONB NOT NULL,
@@ -50,7 +51,6 @@ CREATE TABLE IF NOT EXISTS pairing_sessions (
   status TEXT NOT NULL DEFAULT 'open',
   requested_device_name TEXT NOT NULL DEFAULT '',
   claim_secret_hash BYTEA,
-  issued_device_token TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL
 );

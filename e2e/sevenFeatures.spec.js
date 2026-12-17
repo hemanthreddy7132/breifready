@@ -27,6 +27,11 @@ test.describe('Round 3 Seven Major Features E2E', () => {
     await scopePanel.getByTestId('acknowledge-all-scope-btn').click();
     await expect(scopePanel.getByText('✓ Acknowledged').first()).toBeVisible();
 
+    // Issue 6: Conflict resolution survives a full browser reload
+    await page.waitForTimeout(450); // wait for debounced localStore save
+    await page.reload();
+    await expect(page.getByTestId('conflict-detector-panel').getByText('Resolved (Statement A)')).toBeVisible();
+
     // Feature 3: Professional PDF Export triggers a real .pdf download
     const downloadPromise = page.waitForEvent('download');
     await page.getByTestId('export-pdf').click();
@@ -171,6 +176,17 @@ test.describe('Round 3 Seven Major Features E2E', () => {
     // Feature 7: Generate QR & 6-digit pairing code
     await page.getByTestId('generate-pair-code-btn').click();
     await expect(page.getByTestId('generated-pair-code')).toHaveText('482913');
+
+    // Issue 8: Disconnect this device clears local browser credentials without calling DELETE
+    let deleteCalled = false;
+    await page.route(`**/api/projects/owner/${ownerToken}`, (route) => {
+      if (route.request().method() === 'DELETE') deleteCalled = true;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ deleted: true }) });
+    });
+    await page.getByTestId('cloud-disconnect-btn').click();
+    await page.getByTestId('cloud-disconnect-confirm-btn').click();
+    await expect(page.getByTestId('enable-cloud-sync-btn')).toBeVisible();
+    expect(deleteCalled).toBe(false);
 
     // Feature 6: Open Client Live Workspace and approve Version 1
     await page.goto(`/workspace/${clientToken}`);

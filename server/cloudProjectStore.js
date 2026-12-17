@@ -1,8 +1,8 @@
 /**
  * Storage for Cloud Version History, Client Approvals, Live Workspace, and Secure Device Pairing.
  * Provides both PostgreSQL (`createPgCloudProjectStore`) and in-memory (`createMemoryCloudProjectStore`)
- * implementations with identical semantics, constant-time SHA-256 token verification, and optimistic
- * concurrency control on version updates.
+ * implementations with identical semantics, constant-time SHA-256 token verification, role enforcement,
+ * zero plaintext token storage, and optimistic concurrency control.
  */
 import crypto from 'node:crypto';
 
@@ -16,11 +16,31 @@ export const generateSixDigitCode = () => String(crypto.randomInt(100000, 100000
 const sameHash = (a, b) => Buffer.isBuffer(a) && Buffer.isBuffer(b) && a.length === b.length && crypto.timingSafeEqual(a, b);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
+function sanitizeClientItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((it) => it && typeof it === 'object' && it.source !== 'ai-rejected')
+    .map((it) => ({
+      id: it.id,
+      label: it.label,
+      title: it.title,
+      quote: it.quote || '',
+      note: it.note || '',
+      question: it.question || '',
+      priority: it.priority || 'medium',
+      category: it.category || '',
+      decisionKey: it.decisionKey ?? null,
+      verified: it.verified ?? null,
+      ...(it.newScope ? { newScope: true } : {}),
+    }));
+}
+
 function toOwnerDto(row, approvals, devices, pendingPairings, accessRole) {
   return {
     id: row.id,
     title: row.title,
     latestVersion: row.latest_version,
+    syncSeq: row.sync_seq ?? 1,
     approvalStatus: row.approval_status,
     approvedVersion: row.approved_version,
     chain: row.chain_json,
@@ -50,7 +70,11 @@ function toOwnerDto(row, approvals, devices, pendingPairings, accessRole) {
   };
 }
 
-/** Strictly client-safe projection: NEVER includes privateNotes, tokens, or paired devices. */
+/**
+ * Strictly client-safe projection:
+ * - NEVER includes privateNotes, tokens, pairedDevices, or pendingPairings.
+ * - Filters out ai-rejected items and strips rejectedQuote/validationError/internal fields.
+ */
 function toClientDto(row, approvals) {
   const chain = row.chain_json || {};
   const versions = Array.isArray(chain.versions) ? chain.versions : [];
@@ -73,7 +97,7 @@ function toClientDto(row, approvals) {
           label: latest.label,
           createdAt: latest.createdAt,
           decisions: latest.decisions || [],
-          items: latest.items || [],
+          items: sanitizeClientItems(latest.items),
           manualEdits: latest.manualEdits || null,
         }
       : null,
@@ -145,6 +169,7 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
         client_token_hash: hashSecret(clientToken),
         title,
         latest_version: latestVersion,
+        sync_seq: 1,
         approval_status: 'draft',
         approved_version: null,
         chain_json: clone(chain),
@@ -179,12 +204,17 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
       );
     },
 
-    async updateProject(token, { expectedVersion, title, chain, privateNotes, progressUpdates }) {
+    async updateProject(token, { expectedVersion, expectedSyncSeq, title, chain, privateNotes, progressUpdates }) {
       const found = findByOwnerOrDevice(token);
       if (!found) return { ok: false, code: 'NOT_FOUND' };
       const { project, role } = found;
 
-      if (expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== project.latest_version) {
+      const versionMismatch =
+        expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== project.latest_version;
+      const syncMismatch =
+        expectedSyncSeq !== undefined && expectedSyncSeq !== null && Number(expectedSyncSeq) !== project.sync_seq;
+
+      if (versionMismatch || syncMismatch) {
         return {
           ok: false,
           code: 'VERSION_CONFLICT',
@@ -199,21 +229,22 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
       }
 
       if (typeof title === 'string' && title.trim()) project.title = title.trim();
-      if (chain) {
+
+      const chainChanged = chain !== undefined && JSON.stringify(chain) !== JSON.stringify(project.chain_json);
+      if (chainChanged) {
         project.chain_json = clone(chain);
         const chainLatest = Array.isArray(chain.versions) && chain.versions.length
           ? chain.versions[chain.versions.length - 1].number
           : project.latest_version;
-        // Always bump server revision counter if chain didn't already advance, so concurrent writes detect edits
         project.latest_version = Math.max(project.latest_version + 1, chainLatest);
         if (project.approval_status === 'approved' && project.approved_version !== project.latest_version) {
           project.approval_status = 'pending_approval';
         }
-      } else {
-        project.latest_version += 1;
       }
+
       if (typeof privateNotes === 'string') project.private_notes = privateNotes;
       if (Array.isArray(progressUpdates)) project.progress_updates_json = clone(progressUpdates);
+      project.sync_seq += 1;
       project.updated_at = new Date(now()).toISOString();
 
       return {
@@ -233,6 +264,7 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
       if (!found) return null;
       const { project, role } = found;
       project.approval_status = 'pending_approval';
+      project.sync_seq += 1;
       project.updated_at = new Date(now()).toISOString();
       return toOwnerDto(
         project,
@@ -252,7 +284,8 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
 
     async deleteProject(token) {
       const found = findByOwnerOrDevice(token);
-      if (!found) return false;
+      if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
       const id = found.project.id;
       projects.delete(id);
       approvalsByProject.delete(id);
@@ -260,7 +293,7 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
       for (const [pid, s] of pairingsById.entries()) {
         if (s.project_id === id) pairingsById.delete(pid);
       }
-      return true;
+      return { ok: true };
     },
 
     async getClientWorkspace(clientToken) {
@@ -320,7 +353,16 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
 
     async startPairing(token) {
       const found = findByOwnerOrDevice(token);
-      if (!found) return null;
+      if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
+
+      // Invalidate any previous open pairing sessions for this project
+      for (const s of pairingsById.values()) {
+        if (s.project_id === found.project.id && s.status === 'open') {
+          s.status = 'expired';
+        }
+      }
+
       const code = generateSixDigitCode();
       const id = crypto.randomUUID();
       const ts = new Date(now()).toISOString();
@@ -332,11 +374,10 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
         status: 'open',
         requested_device_name: '',
         claim_secret_hash: null,
-        issued_device_token: null,
         created_at: ts,
         expires_at: expiresAt,
       });
-      return { pairId: id, code, expiresAt };
+      return { ok: true, pairId: id, code, expiresAt };
     },
 
     async requestPairing({ code, deviceName }) {
@@ -365,6 +406,8 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
     async decidePairing(token, pairId, { approve }) {
       const found = findByOwnerOrDevice(token);
       if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
+
       const session = pairingsById.get(pairId);
       if (!session || session.project_id !== found.project.id) return { ok: false, code: 'NOT_FOUND' };
       if (Date.parse(session.expires_at) <= now()) {
@@ -378,24 +421,9 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
         return { ok: true, status: 'denied' };
       }
 
-      const deviceToken = generateToken();
-      const ts = new Date(now()).toISOString();
-      const device = {
-        id: crypto.randomUUID(),
-        project_id: found.project.id,
-        device_token_hash: hashSecret(deviceToken),
-        device_name: session.requested_device_name || 'Paired device',
-        created_at: ts,
-        last_seen_at: ts,
-        revoked_at: null,
-      };
-      const list = devicesByProject.get(found.project.id) || [];
-      list.push(device);
-      devicesByProject.set(found.project.id, list);
-
+      // Mark approved ONLY; deviceToken is generated at claimPairing() so plaintext never rests in storage.
       session.status = 'approved';
-      session.issued_device_token = deviceToken;
-      return { ok: true, status: 'approved', deviceId: device.id };
+      return { ok: true, status: 'approved' };
     },
 
     async claimPairing({ pairId, claimSecret }) {
@@ -409,23 +437,36 @@ export function createMemoryCloudProjectStore({ now = () => Date.now() } = {}) {
       }
       if (session.status === 'pending_approval') return { ok: true, status: 'pending_approval' };
       if (session.status === 'denied') return { ok: true, status: 'denied' };
-      if (session.status === 'approved' && session.issued_device_token) {
-        const deviceToken = session.issued_device_token;
-        session.issued_device_token = null;
+      if (session.status === 'approved') {
         session.status = 'claimed';
-        return { ok: true, status: 'claimed', deviceToken };
+        const deviceToken = generateToken();
+        const ts = new Date(now()).toISOString();
+        const device = {
+          id: crypto.randomUUID(),
+          project_id: session.project_id,
+          device_token_hash: hashSecret(deviceToken),
+          device_name: session.requested_device_name || 'Paired device',
+          created_at: ts,
+          last_seen_at: ts,
+          revoked_at: null,
+        };
+        const list = devicesByProject.get(session.project_id) || [];
+        list.push(device);
+        devicesByProject.set(session.project_id, list);
+        return { ok: true, status: 'claimed', deviceToken, deviceId: device.id };
       }
       return { ok: false, code: 'ALREADY_CLAIMED' };
     },
 
     async revokeDevice(token, deviceId) {
       const found = findByOwnerOrDevice(token);
-      if (!found) return false;
+      if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
       const list = devicesByProject.get(found.project.id) || [];
       const target = list.find((d) => d.id === deviceId && !d.revoked_at);
-      if (!target) return false;
+      if (!target) return { ok: false, code: 'NOT_FOUND' };
       target.revoked_at = new Date(now()).toISOString();
-      return true;
+      return { ok: true };
     },
 
     async cleanupExpired() {
@@ -539,8 +580,8 @@ export function createPgCloudProjectStore(pool) {
 
       const res = await pool.query(
         `INSERT INTO cloud_projects
-          (owner_token_hash, client_token_hash, title, latest_version, chain_json, private_notes, progress_updates_json, expires_at)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8::timestamptz)
+          (owner_token_hash, client_token_hash, title, latest_version, sync_seq, chain_json, private_notes, progress_updates_json, expires_at)
+         VALUES ($1, $2, $3, $4, 1, $5::jsonb, $6, $7::jsonb, $8::timestamptz)
          RETURNING *`,
         [
           hashSecret(ownerToken),
@@ -566,43 +607,57 @@ export function createPgCloudProjectStore(pool) {
       return hydrateOwner(found.project, found.role);
     },
 
-    async updateProject(token, { expectedVersion, title, chain, privateNotes, progressUpdates }) {
+    async updateProject(token, { expectedVersion, expectedSyncSeq, title, chain, privateNotes, progressUpdates }) {
       const found = await resolveOwnerOrDevice(token);
       if (!found) return { ok: false, code: 'NOT_FOUND' };
       const { project, role } = found;
 
-      if (expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== project.latest_version) {
+      const versionMismatch =
+        expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== project.latest_version;
+      const syncMismatch =
+        expectedSyncSeq !== undefined && expectedSyncSeq !== null && Number(expectedSyncSeq) !== project.sync_seq;
+
+      if (versionMismatch || syncMismatch) {
         return { ok: false, code: 'VERSION_CONFLICT', latest: await hydrateOwner(project, role) };
       }
 
       const nextTitle = typeof title === 'string' && title.trim() ? title.trim() : project.title;
-      const nextChain = chain || project.chain_json;
-      const chainLatest = Array.isArray(nextChain?.versions) && nextChain.versions.length
-        ? nextChain.versions[nextChain.versions.length - 1].number
-        : project.latest_version;
-      const nextVersion = Math.max(project.latest_version + 1, chainLatest);
-      const nextApprovalStatus =
-        project.approval_status === 'approved' && project.approved_version !== nextVersion
-          ? 'pending_approval'
-          : project.approval_status;
+      const chainChanged = chain !== undefined && JSON.stringify(chain) !== JSON.stringify(project.chain_json);
+      const nextChain = chainChanged ? chain : project.chain_json;
+
+      let nextVersion = project.latest_version;
+      let nextApprovalStatus = project.approval_status;
+      if (chainChanged) {
+        const chainLatest = Array.isArray(nextChain?.versions) && nextChain.versions.length
+          ? nextChain.versions[nextChain.versions.length - 1].number
+          : project.latest_version;
+        nextVersion = Math.max(project.latest_version + 1, chainLatest);
+        if (project.approval_status === 'approved' && project.approved_version !== nextVersion) {
+          nextApprovalStatus = 'pending_approval';
+        }
+      }
+
+      const nextSyncSeq = (project.sync_seq ?? 1) + 1;
       const nextNotes = typeof privateNotes === 'string' ? privateNotes : project.private_notes;
       const nextProgress = Array.isArray(progressUpdates) ? progressUpdates : project.progress_updates_json;
 
       const res = await pool.query(
         `UPDATE cloud_projects
-         SET title = $2, latest_version = $3, approval_status = $4, chain_json = $5::jsonb,
-             private_notes = $6, progress_updates_json = $7::jsonb, updated_at = NOW()
-         WHERE id = $1 AND latest_version = $8
+         SET title = $2, latest_version = $3, sync_seq = $4, approval_status = $5, chain_json = $6::jsonb,
+             private_notes = $7, progress_updates_json = $8::jsonb, updated_at = NOW()
+         WHERE id = $1 AND latest_version = $9 AND sync_seq = $10
          RETURNING *`,
         [
           project.id,
           nextTitle,
           nextVersion,
+          nextSyncSeq,
           nextApprovalStatus,
           JSON.stringify(nextChain),
           nextNotes,
           JSON.stringify(nextProgress),
           project.latest_version,
+          project.sync_seq ?? 1,
         ]
       );
       if (!res.rows[0]) {
@@ -616,7 +671,7 @@ export function createPgCloudProjectStore(pool) {
       const found = await resolveOwnerOrDevice(token);
       if (!found) return null;
       const res = await pool.query(
-        `UPDATE cloud_projects SET approval_status = 'pending_approval', updated_at = NOW() WHERE id = $1 RETURNING *`,
+        `UPDATE cloud_projects SET approval_status = 'pending_approval', sync_seq = sync_seq + 1, updated_at = NOW() WHERE id = $1 RETURNING *`,
         [found.project.id]
       );
       return hydrateOwner(res.rows[0], found.role);
@@ -631,9 +686,10 @@ export function createPgCloudProjectStore(pool) {
 
     async deleteProject(token) {
       const found = await resolveOwnerOrDevice(token);
-      if (!found) return false;
+      if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
       const res = await pool.query(`DELETE FROM cloud_projects WHERE id = $1 RETURNING id`, [found.project.id]);
-      return res.rows.length > 0;
+      return res.rows.length > 0 ? { ok: true } : { ok: false, code: 'NOT_FOUND' };
     },
 
     async getClientWorkspace(clientToken) {
@@ -689,7 +745,15 @@ export function createPgCloudProjectStore(pool) {
 
     async startPairing(token) {
       const found = await resolveOwnerOrDevice(token);
-      if (!found) return null;
+      if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
+
+      // Invalidate any previous open pairing codes for this project
+      await pool.query(
+        `UPDATE pairing_sessions SET status = 'expired' WHERE project_id = $1 AND status = 'open'`,
+        [found.project.id]
+      );
+
       const code = generateSixDigitCode();
       const expiresAt = new Date(Date.now() + PAIR_TTL_MS).toISOString();
       const res = await pool.query(
@@ -698,7 +762,7 @@ export function createPgCloudProjectStore(pool) {
          RETURNING id, expires_at`,
         [found.project.id, hashSecret(code), expiresAt]
       );
-      return { pairId: res.rows[0].id, code, expiresAt: res.rows[0].expires_at };
+      return { ok: true, pairId: res.rows[0].id, code, expiresAt: res.rows[0].expires_at };
     },
 
     async requestPairing({ code, deviceName }) {
@@ -722,6 +786,8 @@ export function createPgCloudProjectStore(pool) {
     async decidePairing(token, pairId, { approve }) {
       const found = await resolveOwnerOrDevice(token);
       if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
+
       const res = await pool.query(
         `SELECT * FROM pairing_sessions WHERE id = $1 AND project_id = $2 LIMIT 1`,
         [pairId, found.project.id]
@@ -739,17 +805,8 @@ export function createPgCloudProjectStore(pool) {
         return { ok: true, status: 'denied' };
       }
 
-      const deviceToken = generateToken();
-      const devRes = await pool.query(
-        `INSERT INTO paired_devices (project_id, device_token_hash, device_name)
-         VALUES ($1, $2, $3) RETURNING id`,
-        [found.project.id, hashSecret(deviceToken), session.requested_device_name || 'Paired device']
-      );
-      await pool.query(
-        `UPDATE pairing_sessions SET status = 'approved', issued_device_token = $2 WHERE id = $1`,
-        [pairId, deviceToken]
-      );
-      return { ok: true, status: 'approved', deviceId: devRes.rows[0].id };
+      await pool.query(`UPDATE pairing_sessions SET status = 'approved' WHERE id = $1`, [pairId]);
+      return { ok: true, status: 'approved' };
     },
 
     async claimPairing({ pairId, claimSecret }) {
@@ -764,26 +821,40 @@ export function createPgCloudProjectStore(pool) {
       }
       if (session.status === 'pending_approval') return { ok: true, status: 'pending_approval' };
       if (session.status === 'denied') return { ok: true, status: 'denied' };
-      if (session.status === 'approved' && session.issued_device_token) {
-        const deviceToken = session.issued_device_token;
-        await pool.query(
-          `UPDATE pairing_sessions SET status = 'claimed', issued_device_token = NULL WHERE id = $1`,
+
+      if (session.status === 'approved') {
+        // Atomic single-winner transition prevents concurrent duplicate claims
+        const claimedRes = await pool.query(
+          `UPDATE pairing_sessions
+           SET status = 'claimed'
+           WHERE id = $1 AND status = 'approved' AND expires_at > NOW()
+           RETURNING project_id, requested_device_name`,
           [pairId]
         );
-        return { ok: true, status: 'claimed', deviceToken };
+        if (!claimedRes.rows[0]) {
+          return { ok: false, code: 'ALREADY_CLAIMED' };
+        }
+        const deviceToken = generateToken();
+        const devRes = await pool.query(
+          `INSERT INTO paired_devices (project_id, device_token_hash, device_name)
+           VALUES ($1, $2, $3) RETURNING id`,
+          [claimedRes.rows[0].project_id, hashSecret(deviceToken), claimedRes.rows[0].requested_device_name || 'Paired device']
+        );
+        return { ok: true, status: 'claimed', deviceToken, deviceId: devRes.rows[0].id };
       }
       return { ok: false, code: 'ALREADY_CLAIMED' };
     },
 
     async revokeDevice(token, deviceId) {
       const found = await resolveOwnerOrDevice(token);
-      if (!found) return false;
+      if (!found) return { ok: false, code: 'NOT_FOUND' };
+      if (found.role !== 'owner') return { ok: false, code: 'FORBIDDEN' };
       const res = await pool.query(
         `UPDATE paired_devices SET revoked_at = NOW()
          WHERE id = $1 AND project_id = $2 AND revoked_at IS NULL RETURNING id`,
         [deviceId, found.project.id]
       );
-      return res.rows.length > 0;
+      return res.rows.length > 0 ? { ok: true } : { ok: false, code: 'NOT_FOUND' };
     },
 
     async cleanupExpired() {

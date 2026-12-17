@@ -17,6 +17,7 @@ const PAIR_CODE_RE = /^\d{6}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NOT_FOUND = { error: 'Project or link was not found or has expired.', code: 'NOT_FOUND' };
+const FORBIDDEN = { error: 'Only the primary project owner can perform this action.', code: 'FORBIDDEN' };
 const DB_DOWN = { error: 'Cloud workspace is unavailable right now (database unavailable). Local editing still works.', code: 'DB_UNAVAILABLE' };
 
 function noIndex(_req, res, next) {
@@ -77,9 +78,10 @@ export function mountCloudProjectRoutes(app, { store, config }) {
     makeLimiter({ windowMs: 900000, limit: Number(config.clientActionPerIp || 20), message: 'Too many submissions. Please wait a few minutes.' }),
   ];
 
-  // Strict brute-force protection for 6-digit pairing codes
+  // Strict brute-force protection for 6-digit pairing codes (both per-IP and global)
   const pairRequestLimiter = [
     makeLimiter({ windowMs: 900000, limit: Number(config.pairAttemptPerIp || 8), message: 'Too many pairing attempts. Wait 15 minutes and request a new code.' }),
+    makeLimiter({ windowMs: 900000, limit: Number(config.pairAttemptGlobal || 60), global: true, message: 'Device pairing is busy right now. Please try again in a few minutes.' }),
   ];
 
   app.use(['/api/projects', '/api/workspace', '/api/pair'], noIndex);
@@ -144,9 +146,15 @@ export function mountCloudProjectRoutes(app, { store, config }) {
     if (expectedVersion !== undefined && (!Number.isInteger(expectedVersion) || expectedVersion < 1)) {
       return res.status(400).json({ error: 'Invalid expectedVersion.', code: 'INVALID_VERSION' });
     }
+    const expectedSyncSeq =
+      body.expectedSyncSeq !== undefined && body.expectedSyncSeq !== null ? Number(body.expectedSyncSeq) : undefined;
+    if (expectedSyncSeq !== undefined && (!Number.isInteger(expectedSyncSeq) || expectedSyncSeq < 1)) {
+      return res.status(400).json({ error: 'Invalid expectedSyncSeq.', code: 'INVALID_VERSION' });
+    }
 
     const result = await store.updateProject(token, {
       expectedVersion,
+      expectedSyncSeq,
       title: typeof body.title === 'string' ? body.title.trim().slice(0, 140) : undefined,
       chain: body.chain,
       privateNotes: typeof body.privateNotes === 'string' ? body.privateNotes.slice(0, 4000) : undefined,
@@ -177,8 +185,11 @@ export function mountCloudProjectRoutes(app, { store, config }) {
   app.delete('/api/projects/owner/:token', withStore(async (req, res) => {
     const { token } = req.params;
     if (!TOKEN_RE.test(token)) return res.status(404).json(NOT_FOUND);
-    const deleted = await store.deleteProject(token);
-    if (!deleted) return res.status(404).json(NOT_FOUND);
+    const result = await store.deleteProject(token);
+    if (!result.ok) {
+      if (result.code === 'FORBIDDEN') return res.status(403).json(FORBIDDEN);
+      return res.status(404).json(NOT_FOUND);
+    }
     return res.json({ deleted: true });
   }));
 
@@ -251,8 +262,11 @@ export function mountCloudProjectRoutes(app, { store, config }) {
     const { token } = req.params;
     if (!TOKEN_RE.test(token)) return res.status(404).json(NOT_FOUND);
     const started = await store.startPairing(token);
-    if (!started) return res.status(404).json(NOT_FOUND);
-    return res.status(201).json(started);
+    if (!started.ok) {
+      if (started.code === 'FORBIDDEN') return res.status(403).json(FORBIDDEN);
+      return res.status(404).json(NOT_FOUND);
+    }
+    return res.status(201).json({ pairId: started.pairId, code: started.code, expiresAt: started.expiresAt });
   }));
 
   app.post('/api/pair/request', ...pairRequestLimiter, projectParser, withStore(async (req, res) => {
@@ -276,6 +290,7 @@ export function mountCloudProjectRoutes(app, { store, config }) {
     const approve = Boolean(req.body?.approve);
     const result = await store.decidePairing(token, pairId, { approve });
     if (!result.ok) {
+      if (result.code === 'FORBIDDEN') return res.status(403).json(FORBIDDEN);
       const status = result.code === 'PAIR_EXPIRED' ? 410 : result.code === 'INVALID_STATE' ? 409 : 404;
       return res.status(status).json({ error: 'Could not update pairing request.', code: result.code });
     }
@@ -299,8 +314,11 @@ export function mountCloudProjectRoutes(app, { store, config }) {
   app.post('/api/projects/owner/:token/devices/:deviceId/revoke', ...writeLimiter, withStore(async (req, res) => {
     const { token, deviceId } = req.params;
     if (!TOKEN_RE.test(token) || !UUID_RE.test(deviceId)) return res.status(404).json(NOT_FOUND);
-    const revoked = await store.revokeDevice(token, deviceId);
-    if (!revoked) return res.status(404).json(NOT_FOUND);
+    const result = await store.revokeDevice(token, deviceId);
+    if (!result.ok) {
+      if (result.code === 'FORBIDDEN') return res.status(403).json(FORBIDDEN);
+      return res.status(404).json(NOT_FOUND);
+    }
     return res.json({ revoked: true });
   }));
 }

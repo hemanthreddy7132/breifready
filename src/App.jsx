@@ -31,6 +31,8 @@ import {
   findDuplicateReply,
   hasAnyManualEdits,
   latestVersion,
+  normalizeAcknowledgedScopeIds,
+  normalizeConflictResolutions,
   normalizeManualEdits,
   restoreVersion,
   updateLatestManualEdits,
@@ -279,6 +281,8 @@ export default function App() {
         setRawText(checked.chain.requestText);
         setChain(checked.chain);
         setManualEdits(normalizeManualEdits(latestVersion(checked.chain)?.manualEdits));
+        setAcknowledgedScopeIds(normalizeAcknowledgedScopeIds(checked.chain.acknowledgedScopeIds));
+        setConflictResolutions(normalizeConflictResolutions(checked.chain.conflictResolutions));
         setReplyText(typeof draft.replyText === 'string' ? draft.replyText : '');
         setReplyDecisions(draft.decisions && typeof draft.decisions === 'object' ? draft.decisions : {});
         setReplyLabel(typeof draft.label === 'string' ? draft.label.slice(0, 60) : '');
@@ -890,8 +894,27 @@ export default function App() {
     return detectConflicts({ requestText: analysis.rawText, replyText });
   }, [hasAnalysedContent, analysis.rawText, replyText]);
 
+  const syncMetaToChain = (nextScopeIds, nextConflictRes) => {
+    setChain((prev) => {
+      const base =
+        prev && normalizeInputText(prev.requestText) === normalizeInputText(rawText)
+          ? prev
+          : hasAnalysedContent
+            ? createChain(analysis.rawText, analysis, new Date(), manualEdits)
+            : null;
+      if (!base) return prev;
+      return {
+        ...base,
+        acknowledgedScopeIds: normalizeAcknowledgedScopeIds(nextScopeIds),
+        conflictResolutions: normalizeConflictResolutions(nextConflictRes),
+      };
+    });
+  };
+
   const handleResolveConflict = (conflictId, nextState, conflict) => {
-    setConflictResolutions((prev) => ({ ...prev, [conflictId]: nextState }));
+    const nextRes = { ...conflictResolutions, [conflictId]: nextState };
+    setConflictResolutions(nextRes);
+    syncMetaToChain(acknowledgedScopeIds, nextRes);
     if (conflict?.decisionKey && (nextState === 'keep_a' || nextState === 'keep_b')) {
       const chosen = nextState === 'keep_a' ? conflict.statementA?.quote : conflict.statementB?.quote;
       if (chosen) {
@@ -901,6 +924,20 @@ export default function App() {
     } else if (nextState === 'flagged') {
       showToast('Conflict flagged for client clarification.');
     }
+  };
+
+  const handleToggleScopeAck = (id) => {
+    const nextIds = acknowledgedScopeIds.includes(id)
+      ? acknowledgedScopeIds.filter((x) => x !== id)
+      : [...acknowledgedScopeIds, id];
+    setAcknowledgedScopeIds(nextIds);
+    syncMetaToChain(nextIds, conflictResolutions);
+  };
+
+  const handleAckAllScope = (ids) => {
+    const nextIds = Array.from(new Set([...acknowledgedScopeIds, ...ids]));
+    setAcknowledgedScopeIds(nextIds);
+    syncMetaToChain(nextIds, conflictResolutions);
   };
 
   const baselineVersionForScope = useMemo(() => {
@@ -917,9 +954,13 @@ export default function App() {
 
   const cloudReadyChain = useMemo(() => {
     if (!hasAnalysedContent) return null;
-    if (chainMatches && chain) return chain;
-    return createChain(analysis.rawText, analysis, new Date(), manualEdits);
-  }, [hasAnalysedContent, chainMatches, chain, analysis, manualEdits]);
+    const base = chainMatches && chain ? chain : createChain(analysis.rawText, analysis, new Date(), manualEdits);
+    return {
+      ...base,
+      acknowledgedScopeIds: normalizeAcknowledgedScopeIds(acknowledgedScopeIds),
+      conflictResolutions: normalizeConflictResolutions(conflictResolutions),
+    };
+  }, [hasAnalysedContent, chainMatches, chain, analysis, manualEdits, acknowledgedScopeIds, conflictResolutions]);
 
   const handlePullCloudChain = (incomingChain) => {
     const verified = verifyChain(incomingChain);
@@ -928,6 +969,8 @@ export default function App() {
     setChain(verified.chain);
     const latest = latestVersion(verified.chain);
     setManualEdits(normalizeManualEdits(latest?.manualEdits));
+    setAcknowledgedScopeIds(normalizeAcknowledgedScopeIds(verified.chain.acknowledgedScopeIds));
+    setConflictResolutions(normalizeConflictResolutions(verified.chain.conflictResolutions));
     showToast(`Loaded Version ${latest?.number || 1} from cloud.`);
   };
 
@@ -1175,14 +1218,8 @@ export default function App() {
           currentVersion={activeVersion || baselineVersionForScope}
           openQuestions={questions}
           acknowledgedIds={acknowledgedScopeIds}
-          onToggleAcknowledge={(id) =>
-            setAcknowledgedScopeIds((prev) =>
-              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-            )
-          }
-          onAcknowledgeAll={(ids) =>
-            setAcknowledgedScopeIds((prev) => Array.from(new Set([...prev, ...ids])))
-          }
+          onToggleAcknowledge={handleToggleScopeAck}
+          onAcknowledgeAll={handleAckAllScope}
           onCopyReport={(text) => handleCopyText(text, 'Scope change report')}
         />
 
