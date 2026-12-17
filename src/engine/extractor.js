@@ -51,6 +51,18 @@ function findFirstMatch(text, regex, ctx = null) {
   return null;
 }
 
+function findAllMatchesWithGroups(text, regex) {
+  const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
+  const re = new RegExp(regex.source, flags);
+  const results = [];
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    results.push({ quote: m[0], index: m.index, group: m[1] });
+    if (m[0].length === 0) re.lastIndex += 1;
+  }
+  return results;
+}
+
 function findAllMatches(text, regex) {
   const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
   const re = new RegExp(regex.source, flags);
@@ -64,6 +76,52 @@ function findAllMatches(text, regex) {
 }
 
 /**
+ * Deliverable categories used when no named product type matched:
+ * "app/store/site for our X", "<modifier> app" ("Fitness tracking app"), "custom Next.js store",
+ * "one-page site", and finally a bare "site" / "app".
+ */
+function deliverableFallback(text, ctx) {
+  const ordered = [
+    /\b(?:app(?:lication)?|store|shop|site|website)\s+for\s+(?:our|my|a|the|an)\s+[\w-]+(?:\s+(?!and\b|with\b|to\b)[\w-]+)?/i,
+    /\b(?:one|single)-page\s+(?:site|website)\b/i,
+    /\b(?:custom|simple|small|new|basic)\s+(?:[\w.]+\s+)?(?:store|shop|app|site)\b/i,
+  ];
+  for (const re of ordered) {
+    const m = findFirstMatch(text, re, ctx);
+    if (m) return { quote: m.quote.trim(), index: m.index };
+  }
+  // "<modifier> <modifier> app": keep only the modifier words that are not stop words.
+  const appRe = /\b((?:[A-Za-z][\w-]*\s+){1,2})app\b/gi;
+  let m;
+  while ((m = appRe.exec(text)) !== null) {
+    const words = m[1].trim().split(/\s+/);
+    while (words.length && STOP_WORDS.has(words[0].toLowerCase())) words.shift();
+    if (!words.length || words.some((w) => STOP_WORDS.has(w.toLowerCase()))) continue;
+    const quote = `${words.join(' ')} app`;
+    const index = m.index + m[0].toLowerCase().indexOf(quote.toLowerCase());
+    if (acceptMatch(text, index, index + quote.length, ctx)) return { quote: text.slice(index, index + quote.length), index };
+  }
+  const bare = findFirstMatch(text, /\b(?:site|webpage)\b/i, ctx);
+  return bare ? { quote: bare.quote, index: bare.index } : null;
+}
+
+/** Nouns naming a type of app user (singular or plural). Used by the Users & roles rules. */
+const USER_ROLE_NOUN =
+  '(?:the\\s+)?(?:customers?|clients?|users?|admins?|administrators?|managers?|staff|employees?|drivers?|instructors?|students?|teachers?|patients?|doctors?|farmers?|buyers?|sellers?|vendors?|merchants?|members?|partners?|support(?:\\s+(?:team|agents?|staff))?|editors?|viewers?|guests?|freelancers?|parents?|moderators?|riders?|tenants?|landlords?|subscribers?|lab\\s+staff|compliance\\s+team)';
+
+/** Verbs that describe something an app user does (a capability), used for features and roles. */
+const CAPABILITY_VERB =
+  '(?:track|manage|see|view|order|book|pay|refund|reset|update|edit|fetch|upload|download|export|import|approve|search|browse|compare|schedule|message|chat|rate|review|deposit|withdraw|transfer|reserve|register|subscribe|cancel|invite|assign|report)';
+
+/** Nouns that name the thing being built. A feature phrase directly in front of one describes the deliverable. */
+const PRODUCT_NOUN = '(?:app|apps|application|web|site|website|platform|dashboard|portal|system|software|store|shop|tool)';
+
+/** Words that cannot start a modifier ("a", "our", "need", ...). */
+const STOP_WORDS = new Set(
+  'a an the and or with our my your their his her its for of to in on at by from some any no not this that these those need needs want wants like just also new simple small big good nice modern quick custom basic full we i you they it is are be will would should can could hi hello please pls build make create get have has'.split(' ')
+);
+
+/**
  * Pattern library for concrete facts mapped to the 12 fixed decisions.
  * Every matcher extracts an exact substring from the user's text.
  */
@@ -74,10 +132,12 @@ const DECISION_EXTRACTORS = {
       /\b(?:e-?commerce\s+(?:store|site|website)|online\s+store|payment\s+app(?:lication)?|mobile\s+app(?:lication)?|web\s+app(?:lication)?|analytics\s+dashboard|admin\s+dashboard|admin\s+panel|landing\s+page|marketing\s+(?:site|website)|portfolio\s+(?:site|website)|company\s+(?:site|website)|WordPress\s+site|Shopify\s+(?:store|site)|Webflow\s+site|SaaS\s+portal|website\s+redesign|website|web\s+portal|dashboard|iOS\s+app|Android\s+app|REST\s+API|redesign)\b/i,
       ctx
     );
-    if (!match) return null;
+    const found = match || deliverableFallback(text, ctx);
+    if (!found) return null;
     return {
-      quote: match.quote,
-      title: `Deliverable: ${match.quote}`,
+      quote: found.quote,
+      index: found.index,
+      title: `Deliverable: ${found.quote}`,
       note: 'Explicitly requested deliverable stated by the client.',
     };
   },
@@ -123,6 +183,16 @@ const DECISION_EXTRACTORS = {
       };
     }
 
+    // Pattern 1b: "one-page" / "single-page" means exactly one page.
+    const onePage = findFirstMatch(text, /\b(?:one|single)-page\b/i, ctx);
+    if (onePage) {
+      return {
+        quote: onePage.quote,
+        title: `Pages / screens: ${onePage.quote}`,
+        note: 'A single-page site was requested.',
+      };
+    }
+
     // Pattern 2: Named list after "pages:" or "screens:"
     const namedList = findFirstMatch(
       text,
@@ -165,7 +235,21 @@ const DECISION_EXTRACTORS = {
       /\bsearch\s+(?:bar|filter(?:ing)?|functionality)\b/i,
       /\binventory\s+management\b/i,
       /\buser\s+(?:login|authentication|accounts?|registration)\b/i,
-      /\bcheckout\b/i,
+      // "checkout" as a noun; "Customers checkout as guests" uses it as a verb (access model, not a feature).
+      /(?<!\b(?:customers?|users?|buyers?|guests?|they|you|we)\s+)\bcheckout\b/i,
+    ];
+
+    // Category rules (overlapping matches are skipped):
+    // 1. modifier + feature noun ("size filters", "payment gateway", "loyalty points"),
+    //    unless it only describes the deliverable ("Fitness tracking app").
+    // 2. a user role, or the product, followed by a capability verb phrase
+    //    ("support can refund users", "dashboard to track warehouse stock").
+    const R = USER_ROLE_NOUN;
+    const categoryPatterns = [
+      new RegExp(`\\b[A-Za-z][\\w-]*\\s+(?:filters?|button|gateway|balance|points|reservations?|booking|bookings|schedules?|timetables?|tracking|chat|messaging|reviews|ratings|reminders|program)\\b(?!\\s+${PRODUCT_NOUN}\\b)`, 'i'),
+      /\b(?:wishlists?|live\s+chat|subscriptions?)\b/i,
+      new RegExp(`\\b${R}\\s+(?:can\\s+|should\\s+|must\\s+|will\\s+be\\s+able\\s+to\\s+|needs?\\s+to\\s+|to\\s+|(?:need|needs)\\s+accounts\\s+to\\s+)?(${CAPABILITY_VERB}s?\\b[^.,;\\n]{1,40})`, 'i'),
+      new RegExp(`\\b${PRODUCT_NOUN}\\s+(?:so\\s+(?:that\\s+)?\\w+\\s+can|to)\\s+(${CAPABILITY_VERB}\\b[^.,;\\n]{1,40})`, 'i'),
     ];
 
     const matches = [];
@@ -182,7 +266,30 @@ const DECISION_EXTRACTORS = {
       }
     }
 
-    return matches;
+    const spans = matches.map((m) => [m.index, m.index + m.quote.length]);
+    const overlaps = (a, b) => spans.some(([s, e]) => a < e && s < b);
+    for (const pat of categoryPatterns) {
+      for (const m of findAllMatchesWithGroups(text, pat)) {
+        // Use the capability verb phrase (group 1) as the feature quote when present.
+        const quote = (m.group || m.quote).trim().replace(/\s+(?:and|or)$/i, '');
+        const start = m.group ? m.index + m.quote.indexOf(m.group) : m.index;
+        const end = start + quote.length;
+        if (!quote || overlaps(start, end)) continue;
+        if (STOP_WORDS.has(quote.split(/\s+/)[0].toLowerCase()) && !m.group) continue;
+        if (!acceptMatch(text, start, end, ctx)) continue;
+        const key = quote.toLowerCase();
+        if (seenLower.has(key)) continue;
+        seenLower.add(key);
+        spans.push([start, end]);
+        matches.push({ quote, index: start });
+      }
+    }
+
+    // A feature phrase that is the deliverable itself ("Admin panel for our SaaS") is not a feature.
+    const deliverable = DECISION_EXTRACTORS.deliverable(text, null);
+    return matches.filter(
+      (m) => !(deliverable && m.index === deliverable.index && m.quote.toLowerCase() === deliverable.quote.toLowerCase())
+    );
   },
 
   deadline: (text, ctx) => {
@@ -214,6 +321,8 @@ const DECISION_EXTRACTORS = {
 
   budget: (text, ctx) => {
     const patterns = [
+      // Indian notation: "Rs. 3,00,000", "₹2 lakh", "1.5 lakh INR", "2 crore", "15000 rs".
+      /(?:\b(?:Rs\.?|INR)|₹)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:lakhs?|lacs?|crores?|cr|k)\b)?|\b\d[\d,]*(?:\.\d+)?\s*(?:lakhs?|lacs?|crores?)\b(?:\s*(?:INR|rupees|Rs\.?))?|\b\d[\d,]*(?:\.\d+)?\s*(?:rs|rupees)\b\.?/i,
       /(?:budget\s+(?:is|of|:)\s*)?(?:[$€£₹]|(?:USD|EUR|GBP|INR)\s*)\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?(?:\s*(?:-|to|–)\s*(?:[$€£₹]|(?:USD|EUR|GBP|INR)\s*)?\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?)?(?:\s*\/\s*(?:hr|hour|month))?/i,
       /\b\d[\d,]*(?:\.\d{1,2})?\s*[kK]?\s*(?:USD|EUR|GBP|INR|dollars)\b/i,
       /\bbudget\s+(?:is|of|:)\s*[$€£₹]?\d[\d,]*(?:\s*[kK])?/i,
@@ -304,12 +413,26 @@ const DECISION_EXTRACTORS = {
   },
 
   usersRoles: (text, ctx) => {
+    // Category rules (LABELLING.md: a named user type with a capability, or an access model).
+    const R = USER_ROLE_NOUN;
     const patterns = [
       /\busers\s+and\s+roles\s*:\s*[^.\n;]+/i,
       /\busers\s+include\s+[^.\n;]+/i,
       /\broles\s*:\s*[^.\n;]+/i,
       /\b(?:public\s+(?:visitors|users)\s+only|no\s+(?:user\s+)?accounts?\s+(?:needed|required)|no\s+login\s+required)\b/i,
       /\b(?:customers\s+and\s+(?:compliance\s+)?admins?|Admin,\s*Analyst,\s*and\s+Viewer|admin\s+and\s+(?:end\s+)?users?)\b/i,
+      // Access model: guest checkout, read-only for everyone, a single admin account.
+      /\b(?:(?:customers|users|buyers)\s+check\s*out\s+as\s+guests?|guest\s+checkout|read-only\s+for\s+(?:everyone|all(?:\s+users)?)|(?:one|a\s+single)\s+admin\s+account)\b/i,
+      // Role(s) + accounts / logins / permissions / access.
+      new RegExp(`\\b${R}(?:\\s*(?:,|and)\\s*${R})*\\s+(?:need|needs|will\\s+have|have|has|get|gets|require|requires)\\s+(?:separate\\s+|different\\s+|their\\s+own\\s+|own\\s+)?(?:accounts?|logins?|permissions|access(?:\\s+levels?)?|roles)\\b`, 'i'),
+      // Named roles: "Viewer and editor roles".
+      new RegExp(`\\b${R}(?:\\s*,\\s*${R})*\\s+(?:and|or)\\s+${R}\\s+roles\\b`, 'i'),
+      // How a role signs in: "Partners authenticate with API keys", "Drivers log in with ...".
+      // Verb form only ("log in"), so the feature noun "user login" is not read as a role.
+      new RegExp(`\\b${R}\\s+(?:log\\s+in|logs\\s+in|sign\\s+in|signs\\s+in|authenticate)\\b[^.;\\n]{0,40}`, 'i'),
+      // Role + capability: "support can refund users", "admin see order", "Clients deposit".
+      // Project-work verbs (write, provide, send, ...) describe who does the project, not app users.
+      new RegExp(`\\b${R}\\s+(?:can|should|must|will\\s+be\\s+able\\s+to|need\\s+to|needs\\s+to|to|see|sees|view|views|deposit|deposits|get\\s+paid|gets\\s+paid|order|orders|book|books|approve|approves|manage|manages|update|updates|refund|refunds|track|tracks)\\s+(?!(?:write|provide|supply|send|deliver|create|design|give|hand|host|build|pay\\s+(?:you|us)|help)\\b)[^.,;\\n]{1,40}`, 'i'),
     ];
     for (const pat of patterns) {
       const m = findFirstMatch(text, pat, ctx);
