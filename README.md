@@ -52,7 +52,21 @@ npm test          # Vitest unit, 14-fixture extractor, validator, and Supertest 
 npm run smoke     # Boots Express server and probes health, extract, and briefs endpoints
 npm run build     # Builds production static bundle into dist/
 npm run test:e2e  # Playwright end-to-end tests against the built dist/ bundle
+npm run benchmark # Extractor accuracy benchmark (tuning report + held-out headline)
 ```
+
+## Extractor Accuracy (Stage 1 benchmark)
+Measured on 62 **authored, realistic** requests (written and labelled by the AI coding agent, not real
+clients), split 40 tuning / 22 held-out. The held-out split was evaluated once, after tuning stopped.
+Full method, per-decision scores and every held-out failure: [benchmark/REPORT.md](benchmark/REPORT.md).
+
+| Metric | Held-out (trust this) | Tuning | Always-Missing reference | Target |
+| --- | --- | --- | --- | --- |
+| 12-decision accuracy (primary) | **93.2%** | 98.3% | 72.0% | ≥ 80% |
+| Confirmed-item precision | **95.5%** | 100.0% | n/a | ≥ 90% |
+| 12-decision F1 | **85.1%** | 97.1% | 0% | ≥ 80% |
+
+Weakest on held-out: Users & roles (F1 40.0%) and Content supply (F1 57.1%).
 
 ## Deployment
 See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Docker/VPS backend setup, HTTPS/CORS configuration, and PostgreSQL migration instructions. A production backend [Dockerfile](file:///a:/tryhackme/Dockerfile) is included.
@@ -60,7 +74,7 @@ See [DEPLOY.md](file:///a:/tryhackme/DEPLOY.md) for static frontend hosting, Doc
 ## Roadmap (Round 3 Planned Improvements)
 1. **Client reply loop with version history**: Paste client replies to turn `Missing`/`Unclear` items into `Confirmed` using verified reply quotes, view version diffs, and flag new scope.
 2. **Shareable client questionnaire**: Private, expiring, deletable, rate-limited no-login link for clients to answer open questions and import answers into the brief.
-3. **Extractor accuracy benchmark**: 60+ labelled client requests targeting >=90% precision on Confirmed items and >=80% on 12-decision detection, with automated reporting and honest disclosure of any unmet metrics.
+3. **Extractor accuracy benchmark**: done in Stage 1 — see [Extractor Accuracy](#extractor-accuracy-stage-1-benchmark) and [benchmark/REPORT.md](benchmark/REPORT.md).
 
 ## Limitations
 - **Rule-based English extraction**: The offline deterministic engine uses structured English patterns in `src/data/`; unusual phrasing defaults to `Missing` / `"To be confirmed"` rather than guessing.

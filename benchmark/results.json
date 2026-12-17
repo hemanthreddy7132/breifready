@@ -1,0 +1,417 @@
+{
+  "generatedBy": "benchmark/make-report.mjs",
+  "datasetVersion": "1.1.0",
+  "provenance": "Requests and labels were authored by the AI coding agent, not collected from real clients. The baseline was first measured on all 62 requests before the split; the split (seed 20261217) was fixed and committed before tuning. Tuning used only the tuning split; the held-out split was evaluated once, after tuning stopped.",
+  "targets": {
+    "decisionAccuracy": 0.8,
+    "confirmedPrecision": 0.9,
+    "decisionF1": 0.8
+  },
+  "baselineBeforeStage1": {
+    "source": "benchmark/baseline-v1.1.json",
+    "tuning": {
+      "decisionAccuracy": 0.8792,
+      "confirmedPrecision": 0.8527,
+      "decisionF1": 0.7589,
+      "assumptionErrors": 17
+    },
+    "heldout": {
+      "decisionAccuracy": 0.8712,
+      "confirmedPrecision": 0.7973,
+      "decisionF1": 0.7482,
+      "assumptionErrors": 13
+    }
+  },
+  "alwaysMissing": {
+    "tuning": {
+      "decisionAccuracy": 0.7083,
+      "decisionRecall": 0,
+      "decisionF1": 0,
+      "confirmedPrecision": null
+    },
+    "heldout": {
+      "decisionAccuracy": 0.7197,
+      "decisionRecall": 0,
+      "decisionF1": 0,
+      "confirmedPrecision": null
+    }
+  },
+  "tuning": {
+    "requests": 40,
+    "labels": 480,
+    "decisionAccuracy": 0.9833,
+    "alwaysMissingAccuracy": 0.7083,
+    "confirmedPrecision": 1,
+    "confirmedItems": {
+      "correct": 153,
+      "total": 153
+    },
+    "assumptionErrors": 0,
+    "decisionF1": 0.9706,
+    "decisionPrecision": 1,
+    "decisionRecall": 0.9429,
+    "cells": {
+      "tp": 132,
+      "fp": 0,
+      "fn": 8,
+      "tn": 340
+    },
+    "perDecision": {
+      "deliverable": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "platform": {
+        "accuracy": 0.95,
+        "precision": 1,
+        "recall": 0.8462,
+        "f1": 0.9167
+      },
+      "pageCount": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "featureList": {
+        "accuracy": 0.975,
+        "precision": 1,
+        "recall": 0.9524,
+        "f1": 0.9756
+      },
+      "deadline": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "budget": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "contentSupply": {
+        "accuracy": 0.875,
+        "precision": 1,
+        "recall": 0.4444,
+        "f1": 0.6154
+      },
+      "designStyle": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "hostingDomain": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "usersRoles": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "definitionOfDone": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "revisions": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      }
+    }
+  },
+  "heldout": {
+    "requests": 22,
+    "labels": 264,
+    "decisionAccuracy": 0.9318,
+    "alwaysMissingAccuracy": 0.7197,
+    "confirmedPrecision": 0.9552,
+    "confirmedItems": {
+      "correct": 64,
+      "total": 67
+    },
+    "assumptionErrors": 0,
+    "decisionF1": 0.8507,
+    "decisionPrecision": 0.95,
+    "decisionRecall": 0.7703,
+    "cells": {
+      "tp": 57,
+      "fp": 3,
+      "fn": 17,
+      "tn": 189
+    },
+    "perDecision": {
+      "deliverable": {
+        "accuracy": 0.8636,
+        "precision": 0.95,
+        "recall": 0.8636,
+        "f1": 0.9048
+      },
+      "platform": {
+        "accuracy": 0.8636,
+        "precision": 1,
+        "recall": 0.7,
+        "f1": 0.8235
+      },
+      "pageCount": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "featureList": {
+        "accuracy": 0.8636,
+        "precision": 1,
+        "recall": 0.7,
+        "f1": 0.8235
+      },
+      "deadline": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "budget": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "contentSupply": {
+        "accuracy": 0.8636,
+        "precision": 0.6667,
+        "recall": 0.5,
+        "f1": 0.5714
+      },
+      "designStyle": {
+        "accuracy": 0.9545,
+        "precision": 1,
+        "recall": 0.6667,
+        "f1": 0.8
+      },
+      "hostingDomain": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "usersRoles": {
+        "accuracy": 0.7727,
+        "precision": 0.6667,
+        "recall": 0.2857,
+        "f1": 0.4
+      },
+      "definitionOfDone": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      "revisions": {
+        "accuracy": 1,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      }
+    }
+  },
+  "heldoutFailures": [
+    {
+      "id": "web-04",
+      "decision": "contentSupply",
+      "type": "false-confirmed",
+      "predicted": "We already have our logo and brand guidelines.",
+      "gold": []
+    },
+    {
+      "id": "web-04",
+      "decision": "contentSupply",
+      "type": "item-unsupported",
+      "predicted": "We already have our logo and brand guidelines.",
+      "gold": []
+    },
+    {
+      "id": "web-05",
+      "decision": "platform",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "works on phones"
+      ]
+    },
+    {
+      "id": "store-05",
+      "decision": "platform",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "store-05",
+      "decision": "designStyle",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "same look as our Etsy page"
+      ]
+    },
+    {
+      "id": "pay-03",
+      "decision": "deliverable",
+      "type": "wrong-evidence",
+      "predicted": "admin dashboard",
+      "gold": [
+        "remittance app"
+      ]
+    },
+    {
+      "id": "pay-03",
+      "decision": "deliverable",
+      "type": "item-unsupported",
+      "predicted": "admin dashboard",
+      "gold": [
+        "remittance app"
+      ]
+    },
+    {
+      "id": "mob-04",
+      "decision": "featureList",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "booking yoga classes"
+      ]
+    },
+    {
+      "id": "mob-04",
+      "decision": "usersRoles",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "Instructors and students as users"
+      ]
+    },
+    {
+      "id": "dash-06",
+      "decision": "platform",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "web portal"
+      ]
+    },
+    {
+      "id": "dash-06",
+      "decision": "usersRoles",
+      "type": "wrong-evidence",
+      "predicted": "patients to view lab results",
+      "gold": [
+        "Patients and lab staff are the only users"
+      ]
+    },
+    {
+      "id": "dash-06",
+      "decision": "usersRoles",
+      "type": "item-unsupported",
+      "predicted": "patients to view lab results",
+      "gold": [
+        "Patients and lab staff are the only users"
+      ]
+    },
+    {
+      "id": "neg-01",
+      "decision": "usersRoles",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "No login needed"
+      ]
+    },
+    {
+      "id": "neg-02",
+      "decision": "usersRoles",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "no user login is required"
+      ]
+    },
+    {
+      "id": "tent-06",
+      "decision": "deliverable",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "company website"
+      ]
+    },
+    {
+      "id": "cur-05",
+      "decision": "featureList",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "login",
+        "chat"
+      ]
+    },
+    {
+      "id": "full-03",
+      "decision": "contentSupply",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "Gym staff will supply class descriptions and photos"
+      ]
+    },
+    {
+      "id": "full-03",
+      "decision": "usersRoles",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "Users: members and gym admins"
+      ]
+    },
+    {
+      "id": "broken-02",
+      "decision": "deliverable",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "app like uber for bike taxi"
+      ]
+    },
+    {
+      "id": "broken-03",
+      "decision": "featureList",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "payment upi"
+      ]
+    },
+    {
+      "id": "broken-03",
+      "decision": "contentSupply",
+      "type": "missed",
+      "predicted": "",
+      "gold": [
+        "we give photos"
+      ]
+    }
+  ]
+}

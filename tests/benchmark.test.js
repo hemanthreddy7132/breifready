@@ -11,14 +11,13 @@ const FLOORS = {
     decisionF1: 0.9705, // 0.97059 = 97.1% (baseline 75.9%)
     maxAssumptionErrors: 0, // baseline 17
   },
-  // Held-out floors stay at the recorded pre-Stage-1 baseline (baseline-v1.1.json) while tuning
-  // is in progress: a held-out floor that moves with tuning would leak held-out signal into
-  // tuning. They are raised to the --final results once tuning has stopped.
+  // Held-out floors were held at the pre-Stage-1 baseline while tuning was in progress, then set
+  // to the single --final evaluation (17 Dec 2026), after tuning stopped. See benchmark/REPORT.md.
   heldout: {
-    decisionAccuracy: 0.87, // baseline 87.1%
-    confirmedPrecision: 0.796, // baseline 79.7%
-    decisionF1: 0.747, // baseline 74.8%
-    maxAssumptionErrors: 13, // baseline 13
+    decisionAccuracy: 0.9318, // 246/264 = 93.2% (baseline 87.1%)
+    confirmedPrecision: 0.955, // 64/67 = 95.5% (baseline 79.7%)
+    decisionF1: 0.8507, // 85.1% (baseline 74.8%)
+    maxAssumptionErrors: 0, // baseline 13
   },
 };
 
@@ -33,6 +32,16 @@ describe('Extractor accuracy benchmark (benchmark/dataset.json)', () => {
       expect(r.confirmedItems.assumptionErrors).toBeLessThanOrEqual(f.maxAssumptionErrors);
     });
   }
+
+  it('the committed results.json matches the current scorer (the in-app panel reads it)', async () => {
+    const { default: committed } = await import('../benchmark/results.json');
+    for (const split of ['tuning', 'heldout']) {
+      const r = runBenchmark(undefined, { split });
+      expect(committed[split].decisionAccuracy).toBeCloseTo(r.decision.accuracy, 4);
+      expect(committed[split].confirmedPrecision).toBeCloseTo(r.confirmedItems.precision, 4);
+      expect(committed[split].decisionF1).toBeCloseTo(r.decision.f1, 4);
+    }
+  });
 
   it('keeps the published targets unchanged', () => {
     expect(TARGETS).toEqual({ decisionAccuracy: 0.8, confirmedPrecision: 0.9, decisionF1: 0.8 });
