@@ -19,12 +19,23 @@ import { IMPORT_HANDOFF_KEY } from './engine/questionnaireReply.js';
 import { QuestionnaireCreate } from './components/QuestionnaireCreate.jsx';
 import { HowItWorks } from './components/HowItWorks.jsx';
 import { ExportBar } from './components/ExportBar.jsx';
+import { ScopeChangePanel } from './components/ScopeChangePanel.jsx';
+import { ConflictDetectorPanel } from './components/ConflictDetectorPanel.jsx';
+import { CloudSyncPanel } from './components/CloudSyncPanel.jsx';
+import { detectConflicts } from './engine/conflictDetector.js';
 import {
+  applyManualEditsToOutputs,
   applyReply,
   createChain,
+  emptyManualEdits,
   findDuplicateReply,
+  hasAnyManualEdits,
   latestVersion,
+  normalizeAcknowledgedScopeIds,
+  normalizeConflictResolutions,
+  normalizeManualEdits,
   restoreVersion,
+  updateLatestManualEdits,
   verifyChain,
   versionOutputs,
 } from './engine/versions.js';
@@ -111,6 +122,11 @@ export default function App() {
 
   const [toastMessage, setToastMessage] = useState('');
   const skipNextDerivedSyncRef = useRef(false);
+
+  // Round 3: Scope Change Analysis acknowledgements, Conflict resolutions, and Cloud Approval metadata
+  const [acknowledgedScopeIds, setAcknowledgedScopeIds] = useState([]);
+  const [conflictResolutions, setConflictResolutions] = useState({});
+  const [cloudApproval, setCloudApproval] = useState(null);
 
   // Client reply loop (Stage 2): versions live in this browser only.
   const storeRef = useRef(null);
@@ -264,6 +280,9 @@ export default function App() {
         const draft = res.data.draft && typeof res.data.draft === 'object' ? res.data.draft : {};
         setRawText(checked.chain.requestText);
         setChain(checked.chain);
+        setManualEdits(normalizeManualEdits(latestVersion(checked.chain)?.manualEdits));
+        setAcknowledgedScopeIds(normalizeAcknowledgedScopeIds(checked.chain.acknowledgedScopeIds));
+        setConflictResolutions(normalizeConflictResolutions(checked.chain.conflictResolutions));
         setReplyText(typeof draft.replyText === 'string' ? draft.replyText : '');
         setReplyDecisions(draft.decisions && typeof draft.decisions === 'object' ? draft.decisions : {});
         setReplyLabel(typeof draft.label === 'string' ? draft.label.slice(0, 60) : '');
@@ -384,13 +403,26 @@ export default function App() {
   const requestEdited = Boolean(chain && !chainMatches);
   const activeVersion = chainMatches ? latestVersion(chain) : null;
 
+  // Manual brief/checklist edits preserved across replies, refreshes, and version restores
+  const [manualEdits, setManualEdits] = useState(() => emptyManualEdits());
+
   // Generated brief, checklist, and questions from CONFIRMED details only (latest version if any)
-  const derivedOutputs = useMemo(
+  const rawDerivedOutputs = useMemo(
     () =>
       activeVersion
-        ? versionOutputs(activeVersion)
+        ? buildBriefOutputs(activeVersion.items, activeVersion.decisions)
         : buildBriefOutputs(analysis.items, analysis.decisions),
     [activeVersion, analysis.items, analysis.decisions]
+  );
+
+  const activeManualEdits = useMemo(
+    () => (activeVersion ? normalizeManualEdits(activeVersion.manualEdits) : manualEdits),
+    [activeVersion, manualEdits]
+  );
+
+  const derivedOutputs = useMemo(
+    () => applyManualEditsToOutputs(rawDerivedOutputs, activeManualEdits),
+    [rawDerivedOutputs, activeManualEdits]
   );
 
   // Editable output state
@@ -406,12 +438,17 @@ export default function App() {
     }
     setBriefFields(derivedOutputs.briefFields);
     setChecklist(derivedOutputs.checklist);
-    setQuestions(derivedOutputs.questions);
-    setHasManualEdits(false);
-  }, [derivedOutputs]);
+    setHasManualEdits(hasAnyManualEdits(activeManualEdits));
+  }, [derivedOutputs, activeManualEdits]);
+
+  useEffect(() => {
+    if (skipNextDerivedSyncRef.current) return;
+    setQuestions(rawDerivedOutputs.questions);
+  }, [rawDerivedOutputs]);
 
   const handleTextChange = (nextText) => {
     setRawText(nextText);
+    setManualEdits(emptyManualEdits());
     setConfirmNewHistory(false);
     setActiveItemId(null);
     setAiProposals([]);
@@ -570,9 +607,9 @@ export default function App() {
 
   const ensureChain = () => {
     if (chain || analysis.isEmpty) return;
-    // Version 1 has the same content as the current outputs: keep any manual edits.
+    // Version 1 captures the current manual edits so nothing is lost when replies arrive.
     skipNextDerivedSyncRef.current = true;
-    setChain(createChain(rawText, analysis));
+    setChain(createChain(rawText, analysis, new Date(), manualEdits));
   };
 
   /**
@@ -648,6 +685,7 @@ export default function App() {
         accepted,
         choices: replyDecisions,
         label: replyLabel,
+        manualEdits: activeManualEdits,
       });
       if (res.error) {
         const messages = {
@@ -659,6 +697,7 @@ export default function App() {
         return;
       }
       setChain(res.chain);
+      setManualEdits(normalizeManualEdits(res.version.manualEdits));
       setReplyText('');
       setReplyDecisions({});
       setReplyLabel('');
@@ -679,6 +718,7 @@ export default function App() {
     const res = restoreVersion(chain, number);
     if (res.error) return;
     setChain(res.chain);
+    setManualEdits(normalizeManualEdits(res.version.manualEdits));
     showToast(`Version ${number} restored as version ${res.version.number}`);
   };
 
@@ -731,26 +771,57 @@ export default function App() {
     setReplyAi({ loading: false, error: res.ok ? null : aiFailureMessage(res), proposals: res.ok ? res.proposals : [] });
   };
 
+  const commitManualEdits = (updater) => {
+    const nextEdits = normalizeManualEdits(updater(activeManualEdits));
+    setManualEdits(nextEdits);
+    if (chainMatches) {
+      setChain((prev) => updateLatestManualEdits(prev, nextEdits));
+    }
+  };
+
   // Editable field handlers
   const handleUpdateBriefField = (key, value) => {
     setHasManualEdits(true);
     setBriefFields((prev) =>
       prev.map((f) => (f.key === key ? { ...f, value } : f))
     );
+    const baseField = rawDerivedOutputs.briefFields.find((f) => f.key === key);
+    commitManualEdits((prev) => {
+      const briefOverrides = { ...prev.briefOverrides };
+      if (baseField && baseField.value === value) delete briefOverrides[key];
+      else briefOverrides[key] = value;
+      return { ...prev, briefOverrides };
+    });
   };
 
   const handleResetEdits = () => {
-    setBriefFields(derivedOutputs.briefFields);
-    setChecklist(derivedOutputs.checklist);
-    setQuestions(derivedOutputs.questions);
+    const empty = emptyManualEdits();
+    setManualEdits(empty);
+    if (chainMatches) {
+      setChain((prev) => updateLatestManualEdits(prev, empty));
+    }
+    setBriefFields(rawDerivedOutputs.briefFields);
+    setChecklist(rawDerivedOutputs.checklist);
+    setQuestions(rawDerivedOutputs.questions);
     setHasManualEdits(false);
   };
 
   const handleToggleChecklistItem = (id) => {
     setHasManualEdits(true);
+    const current = checklist.find((it) => it.id === id);
+    const nextDone = current ? !current.done : true;
     setChecklist((prev) =>
       prev.map((it) => (it.id === id ? { ...it, done: !it.done } : it))
     );
+    commitManualEdits((prev) => {
+      const customIdx = prev.customChecklist.findIndex((c) => c.id === id);
+      if (customIdx !== -1) {
+        const customChecklist = prev.customChecklist.map((c) => (c.id === id ? { ...c, done: nextDone } : c));
+        return { ...prev, customChecklist };
+      }
+      const checklistEdits = { ...prev.checklistEdits, [id]: { ...(prev.checklistEdits[id] || {}), done: nextDone } };
+      return { ...prev, checklistEdits };
+    });
   };
 
   const handleUpdateChecklistText = (id, text) => {
@@ -758,19 +829,38 @@ export default function App() {
     setChecklist((prev) =>
       prev.map((it) => (it.id === id ? { ...it, text } : it))
     );
+    commitManualEdits((prev) => {
+      const customIdx = prev.customChecklist.findIndex((c) => c.id === id);
+      if (customIdx !== -1) {
+        const customChecklist = prev.customChecklist.map((c) => (c.id === id ? { ...c, text } : c));
+        return { ...prev, customChecklist };
+      }
+      const checklistEdits = { ...prev.checklistEdits, [id]: { ...(prev.checklistEdits[id] || {}), text } };
+      return { ...prev, checklistEdits };
+    });
   };
 
   const handleRemoveChecklistItem = (id) => {
     setHasManualEdits(true);
     setChecklist((prev) => prev.filter((it) => it.id !== id));
+    commitManualEdits((prev) => {
+      const customIdx = prev.customChecklist.findIndex((c) => c.id === id);
+      if (customIdx !== -1) {
+        return { ...prev, customChecklist: prev.customChecklist.filter((c) => c.id !== id) };
+      }
+      const checklistEdits = { ...prev.checklistEdits, [id]: { ...(prev.checklistEdits[id] || {}), removed: true } };
+      return { ...prev, checklistEdits };
+    });
   };
 
   const handleAddChecklistItem = (text) => {
     setHasManualEdits(true);
-    setChecklist((prev) => [
+    const newItem = { id: `chk-custom-${Date.now()}`, text, quote: '', done: false };
+    setChecklist((prev) => [...prev, newItem]);
+    commitManualEdits((prev) => ({
       ...prev,
-      { id: `chk-custom-${Date.now()}`, text, quote: '', done: false },
-    ]);
+      customChecklist: [...prev.customChecklist, newItem],
+    }));
   };
 
   const handleUpdateQuestionText = (id, question) => {
@@ -797,6 +887,91 @@ export default function App() {
         quote: '',
       },
     ]);
+  };
+
+  const detectedConflicts = useMemo(() => {
+    if (!hasAnalysedContent) return [];
+    return detectConflicts({ requestText: analysis.rawText, replyText });
+  }, [hasAnalysedContent, analysis.rawText, replyText]);
+
+  const syncMetaToChain = (nextScopeIds, nextConflictRes) => {
+    setChain((prev) => {
+      const base =
+        prev && normalizeInputText(prev.requestText) === normalizeInputText(rawText)
+          ? prev
+          : hasAnalysedContent
+            ? createChain(analysis.rawText, analysis, new Date(), manualEdits)
+            : null;
+      if (!base) return prev;
+      return {
+        ...base,
+        acknowledgedScopeIds: normalizeAcknowledgedScopeIds(nextScopeIds),
+        conflictResolutions: normalizeConflictResolutions(nextConflictRes),
+      };
+    });
+  };
+
+  const handleResolveConflict = (conflictId, nextState, conflict) => {
+    const nextRes = { ...conflictResolutions, [conflictId]: nextState };
+    setConflictResolutions(nextRes);
+    syncMetaToChain(acknowledgedScopeIds, nextRes);
+    if (conflict?.decisionKey && (nextState === 'keep_a' || nextState === 'keep_b')) {
+      const chosen = nextState === 'keep_a' ? conflict.statementA?.quote : conflict.statementB?.quote;
+      if (chosen) {
+        handleUpdateBriefField(conflict.decisionKey, chosen);
+        showToast(`Applied chosen statement to ${conflict.title}.`);
+      }
+    } else if (nextState === 'flagged') {
+      showToast('Conflict flagged for client clarification.');
+    }
+  };
+
+  const handleToggleScopeAck = (id) => {
+    const nextIds = acknowledgedScopeIds.includes(id)
+      ? acknowledgedScopeIds.filter((x) => x !== id)
+      : [...acknowledgedScopeIds, id];
+    setAcknowledgedScopeIds(nextIds);
+    syncMetaToChain(nextIds, conflictResolutions);
+  };
+
+  const handleAckAllScope = (ids) => {
+    const nextIds = Array.from(new Set([...acknowledgedScopeIds, ...ids]));
+    setAcknowledgedScopeIds(nextIds);
+    syncMetaToChain(nextIds, conflictResolutions);
+  };
+
+  const baselineVersionForScope = useMemo(() => {
+    if (!hasAnalysedContent) return null;
+    if (chainMatches && chain?.versions?.length) return chain.versions[0];
+    return {
+      number: 1,
+      label: 'Original request',
+      items: analysis.items,
+      decisions: analysis.decisions,
+      manualEdits,
+    };
+  }, [hasAnalysedContent, chainMatches, chain, analysis.items, analysis.decisions, manualEdits]);
+
+  const cloudReadyChain = useMemo(() => {
+    if (!hasAnalysedContent) return null;
+    const base = chainMatches && chain ? chain : createChain(analysis.rawText, analysis, new Date(), manualEdits);
+    return {
+      ...base,
+      acknowledgedScopeIds: normalizeAcknowledgedScopeIds(acknowledgedScopeIds),
+      conflictResolutions: normalizeConflictResolutions(conflictResolutions),
+    };
+  }, [hasAnalysedContent, chainMatches, chain, analysis, manualEdits, acknowledgedScopeIds, conflictResolutions]);
+
+  const handlePullCloudChain = (incomingChain) => {
+    const verified = verifyChain(incomingChain);
+    if (!verified?.chain) return;
+    setRawText(verified.chain.requestText);
+    setChain(verified.chain);
+    const latest = latestVersion(verified.chain);
+    setManualEdits(normalizeManualEdits(latest?.manualEdits));
+    setAcknowledgedScopeIds(normalizeAcknowledgedScopeIds(verified.chain.acknowledgedScopeIds));
+    setConflictResolutions(normalizeConflictResolutions(verified.chain.conflictResolutions));
+    showToast(`Loaded Version ${latest?.number || 1} from cloud.`);
   };
 
   return (
@@ -895,6 +1070,14 @@ export default function App() {
           isEmpty={analysis.isEmpty}
         />
 
+        {/* Conflict Detection (shows whenever contradictory statements are found) */}
+        <ConflictDetectorPanel
+          conflicts={detectedConflicts}
+          resolutions={conflictResolutions}
+          onResolveConflict={handleResolveConflict}
+          onCopyConflictQuestion={(q) => handleCopyText(q, 'Conflict clarifying question')}
+        />
+
         {/* 3. Suggested options */}
         <GuidedOptions
           detectedTypeInfo={detectedTypeInfo}
@@ -975,6 +1158,13 @@ export default function App() {
           briefFields={briefFields}
           checklist={checklist}
           questions={questions}
+          items={matchBase.items}
+          decisions={matchBase.decisions}
+          versions={chainMatches && chain ? chain.versions : []}
+          versionNumber={activeVersion?.number || 1}
+          projectType={detectedTypeInfo?.label || ''}
+          approval={cloudApproval}
+          conflicts={detectedConflicts}
           onExported={(name) => showToast(`Downloaded ${name}`)}
         />
 
@@ -1019,6 +1209,35 @@ export default function App() {
           confirmDelete={confirmDeleteLocal}
           onCancelDelete={() => setConfirmDeleteLocal(false)}
           busy={applyingReply}
+        />
+
+        {/* Scope Change Analysis (Feature 1) */}
+        <ScopeChangePanel
+          hasAnalysedContent={hasAnalysedContent}
+          baselineVersion={baselineVersionForScope}
+          currentVersion={activeVersion || baselineVersionForScope}
+          openQuestions={questions}
+          acknowledgedIds={acknowledgedScopeIds}
+          onToggleAcknowledge={handleToggleScopeAck}
+          onAcknowledgeAll={handleAckAllScope}
+          onCopyReport={(text) => handleCopyText(text, 'Scope change report')}
+        />
+
+        {/* Cloud Version History, Client Approval, Live Workspace & Secure Device Pairing (Features 4–7) */}
+        <CloudSyncPanel
+          hasAnalysedContent={hasAnalysedContent}
+          cloudAvailable={Boolean(
+            backendHealth.online &&
+              (backendHealth.cloudProjects?.available ?? backendHealth.database?.available)
+          )}
+          chain={cloudReadyChain}
+          briefTitle={briefFields.find((f) => f.key === 'deliverable')?.value !== 'To be confirmed'
+            ? briefFields.find((f) => f.key === 'deliverable')?.value
+            : 'Project Brief'}
+          onPullCloudChain={handlePullCloudChain}
+          onImportClientAnswers={(text) => handleReplyChange(text, { sources: null })}
+          onApprovalChange={setCloudApproval}
+          onNotify={showToast}
         />
 
         <AccuracyPanel />

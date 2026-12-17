@@ -16,12 +16,106 @@ export const CHAIN_SCHEMA = 1;
 const DECISION_BY_KEY = new Map(FIXED_DECISIONS.map((d) => [d.key, d]));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
+export function emptyManualEdits() {
+  return {
+    briefOverrides: {},
+    customChecklist: [],
+    checklistEdits: {},
+  };
+}
+
+export function normalizeManualEdits(raw) {
+  const base = emptyManualEdits();
+  if (!raw || typeof raw !== 'object') return base;
+
+  if (raw.briefOverrides && typeof raw.briefOverrides === 'object' && !Array.isArray(raw.briefOverrides)) {
+    for (const [k, v] of Object.entries(raw.briefOverrides)) {
+      if (typeof k === 'string' && typeof v === 'string') {
+        base.briefOverrides[k] = v;
+      }
+    }
+  }
+
+  if (Array.isArray(raw.customChecklist)) {
+    base.customChecklist = raw.customChecklist
+      .filter((it) => it && typeof it === 'object' && typeof it.id === 'string' && typeof it.text === 'string')
+      .map((it) => ({
+        id: it.id,
+        text: it.text,
+        quote: typeof it.quote === 'string' ? it.quote : '',
+        done: Boolean(it.done),
+      }));
+  }
+
+  if (raw.checklistEdits && typeof raw.checklistEdits === 'object' && !Array.isArray(raw.checklistEdits)) {
+    for (const [id, patch] of Object.entries(raw.checklistEdits)) {
+      if (!patch || typeof patch !== 'object') continue;
+      const clean = {};
+      if (typeof patch.text === 'string') clean.text = patch.text;
+      if (typeof patch.done === 'boolean') clean.done = patch.done;
+      if (patch.removed === true) clean.removed = true;
+      if (Object.keys(clean).length) base.checklistEdits[id] = clean;
+    }
+  }
+
+  return base;
+}
+
+export function hasAnyManualEdits(edits) {
+  if (!edits || typeof edits !== 'object') return false;
+  return (
+    Object.keys(edits.briefOverrides || {}).length > 0 ||
+    (edits.customChecklist || []).length > 0 ||
+    Object.keys(edits.checklistEdits || {}).length > 0
+  );
+}
+
+/** Applies manual brief field overrides and custom/edited checklist items onto derived outputs. */
+export function applyManualEditsToOutputs(outputs, rawEdits) {
+  const edits = normalizeManualEdits(rawEdits);
+  if (!hasAnyManualEdits(edits)) return outputs;
+
+  const briefFields = outputs.briefFields.map((f) => {
+    if (!Object.prototype.hasOwnProperty.call(edits.briefOverrides, f.key)) return f;
+    const nextValue = edits.briefOverrides[f.key];
+    return {
+      ...f,
+      value: nextValue,
+      confirmed: nextValue.trim() !== 'To be confirmed',
+      edited: true,
+    };
+  });
+
+  const checklist = [];
+  for (const item of outputs.checklist) {
+    const patch = edits.checklistEdits[item.id];
+    if (patch?.removed) continue;
+    checklist.push({
+      ...item,
+      text: patch?.text !== undefined ? patch.text : item.text,
+      done: patch?.done !== undefined ? patch.done : item.done,
+    });
+  }
+  for (const custom of edits.customChecklist) {
+    if (!checklist.some((c) => c.id === custom.id)) {
+      checklist.push({ ...custom });
+    }
+  }
+
+  return {
+    ...outputs,
+    briefFields,
+    checklist,
+  };
+}
+
 export function latestVersion(chain) {
   return chain?.versions?.[chain.versions.length - 1] || null;
 }
 
-export function createChain(requestText, analysis, now = new Date()) {
+export function createChain(requestText, analysis, now = new Date(), manualEdits = null) {
   const createdAt = now.toISOString();
+  const edits = normalizeManualEdits(manualEdits);
   return {
     schema: CHAIN_SCHEMA,
     chainId: `chain-${now.getTime().toString(36)}`,
@@ -36,10 +130,46 @@ export function createChain(requestText, analysis, now = new Date()) {
         replyKey: '',
         items: clone(analysis.items),
         decisions: clone(analysis.decisions),
+        manualEdits: edits,
         applied: [],
       },
     ],
   };
+}
+
+export function normalizeAcknowledgedScopeIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const id of raw) {
+    if (typeof id === 'string' && id.trim() && !seen.has(id.trim())) {
+      seen.add(id.trim());
+      out.push(id.trim().slice(0, 120));
+    }
+  }
+  return out;
+}
+
+const VALID_CONFLICT_STATES = new Set(['open', 'flagged', 'keep_a', 'keep_b']);
+export function normalizeConflictResolutions(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof k === 'string' && k.trim() && VALID_CONFLICT_STATES.has(v)) {
+      out[k.trim().slice(0, 120)] = v;
+    }
+  }
+  return out;
+}
+
+/** Updates the latest version's manual edits in-place (preserving version history). */
+export function updateLatestManualEdits(chain, manualEdits) {
+  if (!chain || !Array.isArray(chain.versions) || !chain.versions.length) return chain;
+  const edits = normalizeManualEdits(manualEdits);
+  const versions = chain.versions.slice();
+  const lastIdx = versions.length - 1;
+  versions[lastIdx] = { ...versions[lastIdx], manualEdits: edits };
+  return { ...chain, versions };
 }
 
 /** Version number whose reply is the same text, or null. */
@@ -77,7 +207,7 @@ function reopenDecision(decisions, items, key) {
  * `accepted` is a Set of proposal ids; for changes, `choices` maps id -> 'reply' | 'keep'.
  * Errors: 'empty-reply' | 'duplicate-reply' (with `versionNumber`) | 'nothing-accepted'.
  */
-export function applyReply(chain, { replyText, match, accepted = new Set(), choices = {}, label = '', now = new Date() }) {
+export function applyReply(chain, { replyText, match, accepted = new Set(), choices = {}, label = '', now = new Date(), manualEdits = null }) {
   const text = normalizeInputText(replyText);
   if (!text.trim()) return { error: 'empty-reply' };
   const dup = findDuplicateReply(chain, text);
@@ -173,6 +303,15 @@ export function applyReply(chain, { replyText, match, accepted = new Set(), choi
     setDecision(key, { relatedUnclearQuotes: [...new Set([...(dec.relatedUnclearQuotes || []), ...quotes])] });
   }
 
+  // Preserve manual edits from the previous version (or current UI), dropping brief overrides
+  // only for decisions explicitly updated by an accepted reply item.
+  const nextManualEdits = normalizeManualEdits(manualEdits ?? prev.manualEdits);
+  for (const p of chosen) {
+    if (p.decisionKey && Object.prototype.hasOwnProperty.call(nextManualEdits.briefOverrides, p.decisionKey)) {
+      delete nextManualEdits.briefOverrides[p.decisionKey];
+    }
+  }
+
   const version = {
     number: n,
     label: String(label || '').trim().slice(0, 60) || `Client reply ${n - 1}`,
@@ -181,6 +320,7 @@ export function applyReply(chain, { replyText, match, accepted = new Set(), choi
     replyKey: replyKey(text),
     items,
     decisions,
+    manualEdits: nextManualEdits,
     applied: chosen.map((p) => ({ kind: p.kind, change: p.change || null, decisionKey: p.decisionKey, title: p.title, fromValue: p.fromValue || '', toStatus: p.toStatus, quotes: p.quotes })),
     basedOn: prev.number,
   };
@@ -206,7 +346,8 @@ export function restoreVersion(chain, number, now = new Date()) {
 }
 
 export function versionOutputs(version) {
-  return buildBriefOutputs(version.items, version.decisions);
+  const base = buildBriefOutputs(version.items, version.decisions);
+  return applyManualEditsToOutputs(base, version.manualEdits);
 }
 
 function decisionSnapshot(version, key) {
@@ -216,10 +357,16 @@ function decisionSnapshot(version, key) {
   if (open) quotes = version.items.filter((it) => it.label === 'Unclear' && it.decisionKey === key && it.quote).map((it) => it.quote);
   else if (key === 'featureList') quotes = version.items.filter((it) => it.label === 'Confirmed' && it.category === 'feature').map((it) => it.quote);
   else quotes = [dec.quote];
-  return { status: open ? (quotes.length ? 'Unclear' : 'Missing') : 'Confirmed', value: open ? '' : quotes.join(', '), quotes };
+  const manualOverride = version.manualEdits?.briefOverrides?.[key];
+  return {
+    status: open ? (quotes.length ? 'Unclear' : 'Missing') : 'Confirmed',
+    value: open ? '' : quotes.join(', '),
+    quotes,
+    ...(manualOverride !== undefined ? { manualEdit: manualOverride } : {}),
+  };
 }
 
-/** Compares two versions decision by decision, plus new scope added in between. */
+/** Compares two versions decision by decision, plus new scope and manual edits in between. */
 export function diffVersions(a, b) {
   const rows = FIXED_DECISIONS.map((def) => {
     const from = decisionSnapshot(a, def.key);
@@ -229,14 +376,42 @@ export function diffVersions(a, b) {
     else if (from.status === 'Confirmed' && to.status !== 'Confirmed') category = 'reopened';
     else if (from.status !== 'Confirmed' && to.status !== 'Confirmed') category = 'open';
     else if (from.value.toLowerCase() !== to.value.toLowerCase()) category = 'changed';
+
+    if (category === 'unchanged' && (from.manualEdit || '') !== (to.manualEdit || '')) {
+      category = 'changed';
+    }
     return { key: def.key, title: def.title, category, from, to };
   });
   const aIds = new Set(a.items.map((it) => it.id));
   const bIds = new Set(b.items.map((it) => it.id));
   const newScope = b.items.filter((it) => it.newScope && !aIds.has(it.id));
   const removedScope = a.items.filter((it) => it.newScope && !bIds.has(it.id));
+
+  const aEdits = normalizeManualEdits(a.manualEdits);
+  const bEdits = normalizeManualEdits(b.manualEdits);
+  const aCustomIds = new Set(aEdits.customChecklist.map((c) => c.id));
+  const bCustomIds = new Set(bEdits.customChecklist.map((c) => c.id));
+  const addedChecklist = bEdits.customChecklist.filter((c) => !aCustomIds.has(c.id));
+  const removedChecklist = aEdits.customChecklist.filter((c) => !bCustomIds.has(c.id));
+
   const count = (c) => rows.filter((r) => r.category === c).length;
-  return { a: a.number, b: b.number, rows, newScope, removedScope, counts: { resolved: count('resolved'), changed: count('changed'), reopened: count('reopened'), open: count('open'), newScope: newScope.length } };
+  return {
+    a: a.number,
+    b: b.number,
+    rows,
+    newScope,
+    removedScope,
+    addedChecklist,
+    removedChecklist,
+    counts: {
+      resolved: count('resolved'),
+      changed: count('changed'),
+      reopened: count('reopened'),
+      open: count('open'),
+      newScope: newScope.length,
+      customChecklist: addedChecklist.length,
+    },
+  };
 }
 
 const q = (list) => list.map((x) => `"${x}"`).join(', ');
@@ -297,6 +472,9 @@ export function verifyChain(raw) {
         reopenDecision(v.decisions, v.items, d.key);
       }
     }
+    v.manualEdits = normalizeManualEdits(v.manualEdits);
   }
+  chain.acknowledgedScopeIds = normalizeAcknowledgedScopeIds(chain.acknowledgedScopeIds);
+  chain.conflictResolutions = normalizeConflictResolutions(chain.conflictResolutions);
   return { chain, dropped };
 }

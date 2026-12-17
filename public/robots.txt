@@ -1,4 +1,6 @@
 User-agent: *
 Disallow: /q/
 Disallow: /owner/
+Disallow: /workspace/
+Disallow: /pair/
 Disallow: /api/

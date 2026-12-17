@@ -5,23 +5,94 @@
  */
 
 /**
+ * Builds a mapping between UTF-16 indices in `rawText.toLowerCase()` and `rawText`
+ * so case-folding expansions (such as Turkish dotted capital 'İ' -> 'i\u0307') never
+ * shift slice offsets.
+ */
+function buildLowerIndexMap(rawText) {
+  const startMap = [];
+  const endMap = [];
+  let lowerText = '';
+
+  for (let i = 0; i < rawText.length; i += 1) {
+    const code = rawText.charCodeAt(i);
+    // Keep UTF-16 surrogate pairs together
+    const isSurrogatePair =
+      code >= 0xd800 && code <= 0xdbff && i + 1 < rawText.length &&
+      rawText.charCodeAt(i + 1) >= 0xdc00 && rawText.charCodeAt(i + 1) <= 0xdfff;
+    const chEnd = isSurrogatePair ? i + 2 : i + 1;
+    const lowered = rawText.slice(i, chEnd).toLowerCase();
+    for (let j = 0; j < lowered.length; j += 1) {
+      startMap.push(i);
+      endMap.push(chEnd);
+    }
+    lowerText += lowered;
+    if (isSurrogatePair) i += 1;
+  }
+
+  return { lowerText, startMap, endMap };
+}
+
+/**
+ * Finds all case-insensitive occurrences of `quote` in `rawText` and returns exact
+ * `[start, end)` offsets in `rawText` (Unicode-safe).
+ */
+export function findQuoteMatches(rawText, quote, { firstOnly = false } = {}) {
+  if (typeof rawText !== 'string' || typeof quote !== 'string') return [];
+  const trimmed = quote.trim();
+  if (!trimmed) return [];
+
+  const lowerQuote = trimmed.toLowerCase();
+  const simpleLower = rawText.toLowerCase();
+
+  // Fast path when case-folding did not change string length
+  if (simpleLower.length === rawText.length && lowerQuote.length === trimmed.length) {
+    const spans = [];
+    let pos = 0;
+    while (pos < simpleLower.length) {
+      const found = simpleLower.indexOf(lowerQuote, pos);
+      if (found === -1) break;
+      spans.push({ start: found, end: found + lowerQuote.length });
+      if (firstOnly) return spans;
+      pos = found + Math.max(1, lowerQuote.length);
+    }
+    return spans;
+  }
+
+  // Unicode-safe mapped path (handles 'İ' -> 'i\u0307', etc.)
+  const { lowerText, startMap, endMap } = buildLowerIndexMap(rawText);
+  const spans = [];
+  let pos = 0;
+  while (pos < lowerText.length) {
+    const found = lowerText.indexOf(lowerQuote, pos);
+    if (found === -1) break;
+    const endIdx = found + lowerQuote.length - 1;
+    const origStart = startMap[found];
+    const origEnd = endMap[endIdx];
+    if (origStart !== undefined && origEnd !== undefined && origEnd > origStart) {
+      spans.push({ start: origStart, end: origEnd });
+      if (firstOnly) return spans;
+    }
+    pos = found + Math.max(1, lowerQuote.length);
+  }
+  return spans;
+}
+
+/**
  * Checks whether `quote` is a non-empty exact case-insensitive substring of `rawText`.
  */
 export function isExactGroundedQuote(rawText, quote) {
-  if (typeof rawText !== 'string' || typeof quote !== 'string') return false;
-  const trimmed = quote.trim();
-  if (!trimmed) return false;
-  return rawText.toLowerCase().includes(trimmed.toLowerCase());
+  return findQuoteMatches(rawText, quote, { firstOnly: true }).length > 0;
 }
 
 /**
  * Finds the exact slice from `rawText` matching `quote` case-insensitively,
- * preserving the client's original casing.
+ * preserving the client's original casing (Unicode-safe).
  */
 export function recoverOriginalCasing(rawText, quote) {
-  if (!isExactGroundedQuote(rawText, quote)) return '';
-  const idx = rawText.toLowerCase().indexOf(quote.trim().toLowerCase());
-  return rawText.slice(idx, idx + quote.trim().length);
+  const matches = findQuoteMatches(rawText, quote, { firstOnly: true });
+  if (!matches.length) return '';
+  return rawText.slice(matches[0].start, matches[0].end);
 }
 
 /**

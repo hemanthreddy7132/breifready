@@ -11,6 +11,7 @@ import {
   formatVersionText,
   latestVersion,
   restoreVersion,
+  updateLatestManualEdits,
   verifyChain,
   versionOutputs,
 } from '../src/engine/versions.js';
@@ -285,5 +286,92 @@ describe('Sample replies (one click each)', () => {
 
   it('"live in both app stores" is not read as a deliverable (defect fixed in Stage 2)', () => {
     expect(analyzeRequest('It is live in both app stores.').decisions.find((d) => d.key === 'deliverable').status).toBe('Missing');
+  });
+});
+
+describe('Manual edit preservation across reply imports, restore and diff (Phase 1)', () => {
+  const fieldVal = (outputs, key) => outputs.briefFields.find((f) => f.key === key)?.value;
+
+  it('preserves manual brief edits and custom checklist items across applyReply(), while letting accepted reply updates replace only the updated decision', () => {
+    const baseChain = chainFor();
+    const editedChain = updateLatestManualEdits(baseChain, {
+      briefOverrides: {
+        budget: '$4,000 fixed (milestone-based)',
+        hostingDomain: 'Client will confirm registrar',
+        designStyle: 'Keep mobile view ultra-fast.',
+      },
+      customChecklist: [
+        { id: 'manual-1', text: 'Deliverable: custom yoga intake PDF', quote: 'Manual edit', done: true },
+      ],
+    });
+
+    const v1Outputs = versionOutputs(latestVersion(editedChain));
+    expect(fieldVal(v1Outputs, 'budget')).toBe('$4,000 fixed (milestone-based)');
+    expect(fieldVal(v1Outputs, 'designStyle')).toBe('Keep mobile view ultra-fast.');
+    expect(v1Outputs.checklist.some((c) => c.id === 'manual-1')).toBe(true);
+
+    // Client reply settles hostingDomain & revisions, does NOT touch budget or designStyle
+    const replyText = 'Hosting will be on Webflow and we already own yogastudio.example. Includes 2 rounds of revisions.';
+    const latest = latestVersion(editedChain);
+    const match = matchReply({
+      version: latest,
+      replyText,
+      openQuestions: v1Outputs.questions,
+    });
+    const accepted = new Set(match.updates.map((u) => u.id));
+    const applied = applyReply(
+      editedChain,
+      { replyText, match, accepted },
+      new Date('2027-01-02T10:00:00Z')
+    );
+    expect(applied.error).toBeUndefined();
+    const v2Chain = applied.chain;
+
+    const v2 = latestVersion(v2Chain);
+    const v2Outputs = versionOutputs(v2);
+
+    // Unrelated manual brief edits and custom checklist items SURVIVED
+    expect(fieldVal(v2Outputs, 'budget')).toBe('$4,000 fixed (milestone-based)');
+    expect(fieldVal(v2Outputs, 'designStyle')).toBe('Keep mobile view ultra-fast.');
+    expect(v2Outputs.checklist.some((c) => c.id === 'manual-1' && c.done === true)).toBe(true);
+
+    // Explicitly updated decision reflects the new client reply quote instead of stale manual placeholder
+    expect(fieldVal(v2Outputs, 'hostingDomain')).toContain('yogastudio.example');
+    expect(fieldVal(v2Outputs, 'revisions')).toContain('2 rounds of revisions');
+
+    // Diff detects manual edit differences when v2 is edited further
+    const v2EditedChain = updateLatestManualEdits(v2Chain, {
+      ...v2.manualEdits,
+      briefOverrides: {
+        ...v2.manualEdits.briefOverrides,
+        budget: '$4,500 updated manually',
+      },
+      customChecklist: [
+        ...v2.manualEdits.customChecklist,
+        { id: 'manual-2', text: 'Custom SEO checklist', quote: 'Manual edit', done: false },
+      ],
+    });
+    const diff = diffVersions(v2EditedChain.versions[0], latestVersion(v2EditedChain));
+    expect(diff.addedChecklist.map((c) => c.text)).toContain('Custom SEO checklist');
+    const budgetRow = diff.rows.find((r) => r.key === 'budget');
+    expect(budgetRow.category).toBe('changed');
+    expect(budgetRow.from.manualEdit).toBe('$4,000 fixed (milestone-based)');
+    expect(budgetRow.to.manualEdit).toBe('$4,500 updated manually');
+
+    // Restoring v1 restores v1's manual edits (budget back to $4,000 fixed, no manual-2 item)
+    const restored = restoreVersion(v2EditedChain, 1, new Date('2027-01-03T10:00:00Z'));
+    expect(restored.error).toBeUndefined();
+    const v3Chain = restored.chain;
+    const v3Outputs = versionOutputs(latestVersion(v3Chain));
+    expect(fieldVal(v3Outputs, 'budget')).toBe('$4,000 fixed (milestone-based)');
+    expect(v3Outputs.checklist.some((c) => c.id === 'manual-1')).toBe(true);
+    expect(v3Outputs.checklist.some((c) => c.id === 'manual-2')).toBe(false);
+
+    // verifyChain preserves manualEdits across serialization/rehydration
+    const rehydrated = verifyChain(JSON.parse(JSON.stringify(v3Chain)));
+    expect(rehydrated.chain).toBeTruthy();
+    expect(rehydrated.dropped).toBe(0);
+    expect(latestVersion(rehydrated.chain).manualEdits.briefOverrides.budget).toBe('$4,000 fixed (milestone-based)');
+    expect(latestVersion(rehydrated.chain).manualEdits.customChecklist).toHaveLength(1);
   });
 });

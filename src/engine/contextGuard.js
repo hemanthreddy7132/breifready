@@ -1,3 +1,5 @@
+import { findQuoteMatches } from './validator.js';
+
 /**
  * Context guard: decides whether a pattern match in the client's text is actually SETTLED.
  * A match is rejected when, within its own clause, it is
@@ -102,4 +104,53 @@ export function checkMatchContext(text, start, end, decisionKey) {
   }
 
   return { ok: true };
+}
+
+// Hypothetical / conditional cues that disqualify an AI-proposed Confirmed claim.
+const HYPOTHETICAL_PHRASES =
+  /\b(?:if\s+(?:we|you|they|it|there|this)|what\s+if|suppose|assuming|hypothetically|in\s+case|should\s+we|could\s+(?:we|you)\s+(?:add|include|build|use|have|support|do)|would\s+(?:we|you)\s+(?:add|include|build|use|have|support|be\s+able|need)|wonder(?:ing)?\s+(?:if|whether)|considering\s+(?:adding|using|building))\b/i;
+
+/**
+ * Stricter context validation for AI-proposed "Confirmed" items.
+ * Rejects any quote whose every occurrence in `rawText` is negated, hedged,
+ * hypothetical/conditional, or inside a question.
+ * Returns { ok: true } if at least one occurrence is in a settled affirmative context,
+ * or { ok: false, reason } otherwise.
+ */
+export function validateAiConfirmedContext(rawText, quote, decisionKey = null) {
+  const matches = findQuoteMatches(rawText, quote);
+  if (matches.length === 0) {
+    return { ok: false, reason: 'ungrounded' };
+  }
+
+  let firstReason = 'hedged';
+  for (const match of matches) {
+    const base = checkMatchContext(rawText, match.start, match.end, decisionKey);
+    if (!base.ok) {
+      firstReason = firstReason || base.reason;
+      if (match === matches[0]) firstReason = base.reason;
+      continue;
+    }
+
+    // For AI Confirmed items, never confirm statements inside questions even if
+    // decisionKey is in QUESTION_EXEMPT (deliverable / featureList).
+    const inside = rawText.slice(match.start, match.end);
+    if (inside.trimEnd().endsWith('?') || inQuestion(rawText, match.end)) {
+      if (match === matches[0]) firstReason = 'question';
+      continue;
+    }
+
+    // Reject hypothetical / conditional clauses for AI Confirmed items.
+    const sStart = scopeStart(rawText, match.start);
+    const sEnd = Math.max(match.end, scopeEnd(rawText, match.end));
+    const clause = rawText.slice(sStart, sEnd);
+    if (HYPOTHETICAL_PHRASES.test(clause)) {
+      if (match === matches[0]) firstReason = 'hypothetical';
+      continue;
+    }
+
+    return { ok: true };
+  }
+
+  return { ok: false, reason: firstReason };
 }

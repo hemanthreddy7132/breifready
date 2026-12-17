@@ -4,6 +4,8 @@
  * Never inject raw HTML; escape if converting to markup or render as React text nodes.
  */
 
+import { findQuoteMatches } from './validator.js';
+
 export const MAX_RECOMMENDED_CHARS = 25000;
 
 /**
@@ -34,26 +36,20 @@ export function normalizeInputText(raw) {
 export function buildHighlightSegments(rawText, items) {
   if (!rawText) return [];
 
-  const lowerText = rawText.toLowerCase();
   const spans = [];
 
   for (const item of items) {
     if (!item || (item.label !== 'Confirmed' && item.label !== 'Unclear')) continue;
     if (typeof item.quote !== 'string' || !item.quote.trim()) continue;
 
-    const lowerQuote = item.quote.toLowerCase();
-    let startIdx = 0;
-    while (startIdx < lowerText.length) {
-      const found = lowerText.indexOf(lowerQuote, startIdx);
-      if (found === -1) break;
+    for (const match of findQuoteMatches(rawText, item.quote)) {
       spans.push({
-        start: found,
-        end: found + lowerQuote.length,
+        start: match.start,
+        end: match.end,
         label: item.label,
         itemId: item.id,
         title: item.title,
       });
-      startIdx = found + Math.max(1, lowerQuote.length);
     }
   }
 
