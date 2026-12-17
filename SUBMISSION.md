@@ -50,3 +50,6 @@
    - **Done when:** Saving open questions produces a token-gated `/q/:token` endpoint with 30-day expiry, rate limiting, and delete support; a client submits answers without signing in; and the builder can inspect and import quoted answers into the brief with Supertest + Playwright tests passing.
 3. **Extractor accuracy benchmark**: Build a benchmark suite of 60+ labelled authored, realistic requests, measure field-level precision and recall, fix the top extraction failure modes, run the benchmark in automated tests, and publish the measured results honestly.
    - **Done when:** A versioned benchmark dataset of >=60 labelled requests runs in `npm test`, achieves at least **90% precision on Confirmed items** and at least **80% accuracy/F1 on fixed 12-decision detection** (with honest reporting of exact scores and any unmet threshold/failure modes in `README.md`), and enforces minimum regression thresholds.
+
+## Known Limits
+- Version history is stored in the browser only; saving it through the private link is on the roadmap.
