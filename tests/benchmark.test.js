@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { runBenchmark, TARGETS } from '../benchmark/run.mjs';
 
-// Regression floors = the per-split baseline recorded in benchmark/baseline-v1.1.json
-// (dataset v1.1.0, extractor before Stage 1 changes). Raise them as the extractor improves;
-// never lower them to make a change pass.
+// Regression floors. Pre-Stage-1 baseline (dataset v1.1.0) is in benchmark/baseline-v1.1.json;
+// floors were raised to the measured result after the context guard (hedging / questions / negation).
+// Raise them as the extractor improves; never lower them to make a change pass.
 const FLOORS = {
   tuning: {
-    decisionAccuracy: 0.879, // baseline 422/480 = 87.9%
-    confirmedPrecision: 0.852, // baseline 110/129 = 85.3%
-    decisionF1: 0.758, // baseline 75.9%
-    maxAssumptionErrors: 17,
+    decisionAccuracy: 0.91, // 437/480 = 91.0% (baseline 87.9%)
+    confirmedPrecision: 0.973, // 112/115 = 97.4% (baseline 85.3%)
+    decisionF1: 0.816, // 81.7% (baseline 75.9%)
+    maxAssumptionErrors: 1, // baseline 17
   },
   heldout: {
-    decisionAccuracy: 0.87, // baseline 87.1%
-    confirmedPrecision: 0.796, // baseline 79.7%
-    decisionF1: 0.747, // baseline 74.8%
-    maxAssumptionErrors: 13,
+    decisionAccuracy: 0.905, // 239/264 = 90.5% (baseline 87.1%)
+    confirmedPrecision: 0.966, // 57/59 = 96.6% (baseline 79.7%)
+    decisionF1: 0.793, // 79.4% (baseline 74.8%)
+    maxAssumptionErrors: 0, // baseline 13
   },
 };
 

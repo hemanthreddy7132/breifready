@@ -2,6 +2,7 @@ import { VAGUE_TERMS } from '../data/vagueWords.js';
 import { FIXED_DECISIONS } from '../data/decisionList.js';
 import { normalizeInputText } from './sanitize.js';
 import { validateItems } from './validator.js';
+import { checkMatchContext } from './contextGuard.js';
 
 /**
  * Splits text into sentence/clause spans with exact character offsets so every
@@ -23,11 +24,31 @@ function splitIntoClauses(text) {
   return clauses;
 }
 
-function findFirstMatch(text, regex) {
+/**
+ * Returns true when a match is settled (not hedged, negated or asked). Unsettled matches are
+ * recorded on ctx.rejected so the caller can turn them into Unclear items. Without a ctx every
+ * match is accepted (used by the vague-term and extra-fact scanners).
+ */
+function acceptMatch(text, start, end, ctx) {
+  if (!ctx) return true;
+  const verdict = checkMatchContext(text, start, end, ctx.key);
+  if (verdict.ok) return true;
+  ctx.rejected.push({ key: ctx.key, reason: verdict.reason, start: Math.min(verdict.cueStart, start), end });
+  return false;
+}
+
+function findFirstMatch(text, regex, ctx = null) {
   const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
   const re = new RegExp(regex.source, flags);
-  const m = re.exec(text);
-  return m ? { quote: m[0], index: m.index } : null;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m[0].length === 0) {
+      re.lastIndex += 1;
+      continue;
+    }
+    if (acceptMatch(text, m.index, m.index + m[0].length, ctx)) return { quote: m[0], index: m.index };
+  }
+  return null;
 }
 
 function findAllMatches(text, regex) {
@@ -47,10 +68,11 @@ function findAllMatches(text, regex) {
  * Every matcher extracts an exact substring from the user's text.
  */
 const DECISION_EXTRACTORS = {
-  deliverable: (text) => {
+  deliverable: (text, ctx) => {
     const match = findFirstMatch(
       text,
-      /\b(?:e-?commerce\s+(?:store|site|website)|online\s+store|payment\s+app(?:lication)?|mobile\s+app(?:lication)?|web\s+app(?:lication)?|analytics\s+dashboard|admin\s+dashboard|admin\s+panel|landing\s+page|marketing\s+(?:site|website)|portfolio\s+(?:site|website)|company\s+(?:site|website)|WordPress\s+site|Shopify\s+(?:store|site)|Webflow\s+site|SaaS\s+portal|website\s+redesign|website|web\s+portal|dashboard|iOS\s+app|Android\s+app|REST\s+API|redesign)\b/i
+      /\b(?:e-?commerce\s+(?:store|site|website)|online\s+store|payment\s+app(?:lication)?|mobile\s+app(?:lication)?|web\s+app(?:lication)?|analytics\s+dashboard|admin\s+dashboard|admin\s+panel|landing\s+page|marketing\s+(?:site|website)|portfolio\s+(?:site|website)|company\s+(?:site|website)|WordPress\s+site|Shopify\s+(?:store|site)|Webflow\s+site|SaaS\s+portal|website\s+redesign|website|web\s+portal|dashboard|iOS\s+app|Android\s+app|REST\s+API|redesign)\b/i,
+      ctx
     );
     if (!match) return null;
     return {
@@ -60,7 +82,7 @@ const DECISION_EXTRACTORS = {
     };
   },
 
-  platform: (text) => {
+  platform: (text, ctx) => {
     const specificPatterns = [
       /\b(?:Flutter|React\s+Native)\s+for\s+(?:iOS\s+and\s+Android|Android\s+and\s+iOS)\b/i,
       /\b(?:iOS\s+and\s+Android|Android\s+and\s+iOS)\b/i,
@@ -70,7 +92,7 @@ const DECISION_EXTRACTORS = {
     ];
 
     for (const pat of specificPatterns) {
-      const m = findFirstMatch(text, pat);
+      const m = findFirstMatch(text, pat, ctx);
       if (m) {
         return {
           quote: m.quote.trim(),
@@ -82,7 +104,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  pageCount: (text) => {
+  pageCount: (text, ctx) => {
     // Pattern 1: Explicit count with optional named list, ignoring tentative modifiers (maybe, around, roughly, approx)
     const countRe =
       /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|single)\s+(?:pages?|screens?|views?)(?:\s*:\s*[^.\n;]+)?/gi;
@@ -93,6 +115,7 @@ const DECISION_EXTRACTORS = {
       if (tentativePrefixRe.test(before)) {
         continue;
       }
+      if (!acceptMatch(text, m.index, m.index + m[0].length, ctx)) continue;
       return {
         quote: m[0],
         title: `Pages / screens: ${m[0]}`,
@@ -103,7 +126,8 @@ const DECISION_EXTRACTORS = {
     // Pattern 2: Named list after "pages:" or "screens:"
     const namedList = findFirstMatch(
       text,
-      /\b(?:pages|screens|views)\s*:\s*[^.\n;]+/i
+      /\b(?:pages|screens|views)\s*:\s*[^.\n;]+/i,
+      ctx
     );
     if (namedList) {
       return {
@@ -116,7 +140,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  featureList: (text) => {
+  featureList: (text, ctx) => {
     const featurePatterns = [
       /\bcontact\s+form\b/i,
       /\bshopping\s+cart\b/i,
@@ -149,6 +173,7 @@ const DECISION_EXTRACTORS = {
 
     for (const pat of featurePatterns) {
       for (const m of findAllMatches(text, pat)) {
+        if (!acceptMatch(text, m.index, m.index + m.quote.length, ctx)) continue;
         const key = m.quote.toLowerCase();
         if (!seenLower.has(key)) {
           seenLower.add(key);
@@ -160,7 +185,7 @@ const DECISION_EXTRACTORS = {
     return matches;
   },
 
-  deadline: (text) => {
+  deadline: (text, ctx) => {
     const months =
       '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
     const patterns = [
@@ -175,7 +200,7 @@ const DECISION_EXTRACTORS = {
     ];
 
     for (const pat of patterns) {
-      const m = findFirstMatch(text, pat);
+      const m = findFirstMatch(text, pat, ctx);
       if (m) {
         return {
           quote: m.quote,
@@ -187,7 +212,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  budget: (text) => {
+  budget: (text, ctx) => {
     const patterns = [
       /(?:budget\s+(?:is|of|:)\s*)?(?:[$€£₹]|(?:USD|EUR|GBP|INR)\s*)\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?(?:\s*(?:-|to|–)\s*(?:[$€£₹]|(?:USD|EUR|GBP|INR)\s*)?\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kK])?)?(?:\s*\/\s*(?:hr|hour|month))?/i,
       /\b\d[\d,]*(?:\.\d{1,2})?\s*[kK]?\s*(?:USD|EUR|GBP|INR|dollars)\b/i,
@@ -195,7 +220,7 @@ const DECISION_EXTRACTORS = {
     ];
 
     for (const pat of patterns) {
-      const m = findFirstMatch(text, pat);
+      const m = findFirstMatch(text, pat, ctx);
       if (m) {
         return {
           quote: m.quote.trim(),
@@ -207,7 +232,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  contentSupply: (text) => {
+  contentSupply: (text, ctx) => {
     const clauses = splitIntoClauses(text);
     const contentPat =
       /\b(?:copy|text(?:\s+copy)?|images?|photos?|photography|icons?|logo|brand\s+assets?|content)\b/i;
@@ -219,6 +244,8 @@ const DECISION_EXTRACTORS = {
         // Narrow to sub-clause if semicolon or sentence is long
         const sub = clause.text.split(';').find((s) => contentPat.test(s) && ownerPat.test(s)) || clause.text;
         const quote = sub.trim();
+        const qStart = clause.start + clause.text.indexOf(quote);
+        if (!acceptMatch(text, qStart, qStart + quote.length, ctx)) continue;
         return {
           quote,
           title: 'Content supply responsibility specified',
@@ -229,7 +256,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  designStyle: (text) => {
+  designStyle: (text, ctx) => {
     const patterns = [
       /\bfollow\s+(?:our\s+)?(?:attached\s+)?Figma(?:\s+[^.;\n]+)?/i,
       /\bFigma\s+(?:file|design\s+system|mockups?|wireframes?)\b/i,
@@ -242,7 +269,7 @@ const DECISION_EXTRACTORS = {
     ];
 
     for (const pat of patterns) {
-      const m = findFirstMatch(text, pat);
+      const m = findFirstMatch(text, pat, ctx);
       if (m) {
         return {
           quote: m.quote.trim(),
@@ -254,7 +281,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  hostingDomain: (text) => {
+  hostingDomain: (text, ctx) => {
     const clauses = splitIntoClauses(text);
     const hostingPat =
       /\b(?:Vercel|Netlify|AWS|Cloudflare(?:\s+Pages)?|DigitalOcean|Heroku|GoDaddy|Namecheap|hosting|domain(?:\s+name)?)\b/i;
@@ -264,6 +291,8 @@ const DECISION_EXTRACTORS = {
           /\b(?:host(?:ing)?\s+on\s+(?:[^\n;.]|\.(?!\s|$))+|we\s+own\s+(?:our\s+)?(?:AWS|Vercel|Netlify|domain)(?:[^\n;.]|\.(?!\s|$))*|(?:domain|hosting)\s+(?:is|on|with|at)\s+(?:[^\n;.]|\.(?!\s|$))+|(?:deploy|host)\s+(?:on|to)\s+(?:our\s+)?(?:Vercel|Netlify|AWS|Cloudflare(?:\s+Pages)?|DigitalOcean|Heroku)(?:[^\n;.]|\.(?!\s|$))*)/i
         );
         const quote = (m ? m[0] : clause.text).trim().replace(/[.]+$/, '');
+        const qStart = clause.start + clause.text.indexOf(quote);
+        if (!acceptMatch(text, qStart, qStart + quote.length, ctx)) continue;
         return {
           quote,
           title: 'Hosting & domain specified',
@@ -274,7 +303,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  usersRoles: (text) => {
+  usersRoles: (text, ctx) => {
     const patterns = [
       /\busers\s+and\s+roles\s*:\s*[^.\n;]+/i,
       /\busers\s+include\s+[^.\n;]+/i,
@@ -283,7 +312,7 @@ const DECISION_EXTRACTORS = {
       /\b(?:customers\s+and\s+(?:compliance\s+)?admins?|Admin,\s*Analyst,\s*and\s+Viewer|admin\s+and\s+(?:end\s+)?users?)\b/i,
     ];
     for (const pat of patterns) {
-      const m = findFirstMatch(text, pat);
+      const m = findFirstMatch(text, pat, ctx);
       if (m) {
         return {
           quote: m.quote.trim(),
@@ -295,7 +324,7 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  definitionOfDone: (text) => {
+  definitionOfDone: (text, ctx) => {
     const patterns = [
       /\bdefinition\s+of\s+done\s*:\s*[^.\n;]+/i,
       /\bacceptance\s+criteria\s*:\s*[^.\n;]+/i,
@@ -306,7 +335,7 @@ const DECISION_EXTRACTORS = {
       /\bLighthouse\s+score\s*[>≥]\s*\d+/i,
     ];
     for (const pat of patterns) {
-      const m = findFirstMatch(text, pat);
+      const m = findFirstMatch(text, pat, ctx);
       if (m) {
         return {
           quote: m.quote.trim(),
@@ -318,13 +347,13 @@ const DECISION_EXTRACTORS = {
     return null;
   },
 
-  revisions: (text) => {
+  revisions: (text, ctx) => {
     const patterns = [
       /\b(?:includes?\s+|up\s+to\s+)?(?:\d+|one|two|three|four|five|no|unlimited)\s+(?:rounds?\s+of\s+)?revisions?(?:\s+rounds?)?\b/i,
       /\b\d+\s+revision\s+rounds?\b/i,
     ];
     for (const pat of patterns) {
-      const m = findFirstMatch(text, pat);
+      const m = findFirstMatch(text, pat, ctx);
       if (m) {
         return {
           quote: m.quote.trim(),
@@ -483,10 +512,12 @@ export function analyzeRequest(rawInput) {
   // 2. Evaluate each of the 12 fixed decisions
   const decisionOutcomeMap = new Map();
   const confirmedQuotesLower = new Set();
+  const rejectedMatches = [];
+  const ctxFor = (key) => ({ key, rejected: rejectedMatches });
 
   for (const decision of FIXED_DECISIONS) {
     if (decision.key === 'featureList') {
-      const featureMatches = DECISION_EXTRACTORS.featureList(text);
+      const featureMatches = DECISION_EXTRACTORS.featureList(text, ctxFor('featureList'));
       featureMatches.forEach((fm, i) => {
         confirmedQuotesLower.add(fm.quote.toLowerCase());
         candidateItems.push({
@@ -546,7 +577,7 @@ export function analyzeRequest(rawInput) {
     }
 
     const extractorFn = DECISION_EXTRACTORS[decision.key];
-    const result = extractorFn ? extractorFn(text) : null;
+    const result = extractorFn ? extractorFn(text, ctxFor(decision.key)) : null;
 
     if (result && result.quote) {
       confirmedQuotesLower.add(result.quote.toLowerCase());
@@ -601,6 +632,46 @@ export function analyzeRequest(rawInput) {
       });
     }
   }
+
+  // 2b. Hedged or asked values for decisions that stayed Missing become Unclear items, so the
+  //     client is asked to confirm them. Negated matches are simply not Confirmed.
+  const GUARD_TEXT = {
+    hedged: {
+      title: 'Tentative value — not confirmed',
+      note: 'The client hedged this value (e.g. "maybe", "around", "likely"), so it is not treated as settled.',
+    },
+    question: {
+      title: 'Asked, not stated',
+      note: 'The client asked about this rather than stating it, so it is not treated as settled.',
+    },
+  };
+  const seenGuard = new Set();
+  rejectedMatches.forEach((r, i) => {
+    const guard = GUARD_TEXT[r.reason];
+    if (!guard) return;
+    if (decisionOutcomeMap.get(r.key)?.status === 'Confirmed') return;
+    const quote = text.slice(r.start, r.end).trim();
+    const dedupe = `${r.key}:${quote.toLowerCase()}`;
+    if (!quote || seenGuard.has(dedupe)) return;
+    seenGuard.add(dedupe);
+    const decision = FIXED_DECISIONS.find((d) => d.key === r.key);
+    const outcome = decisionOutcomeMap.get(r.key);
+    if (outcome && !outcome.relatedUnclearQuotes.includes(quote)) {
+      outcome.relatedUnclearQuotes = [...outcome.relatedUnclearQuotes, quote];
+    }
+    candidateItems.push({
+      id: `guard-${r.reason}-${r.key}-${i}`,
+      label: 'Unclear',
+      title: `${guard.title}: ${decision.title}`,
+      quote,
+      note: guard.note,
+      question: `Please confirm: ${decision.missingQuestion}`,
+      priority: decision.priority,
+      category: r.reason,
+      decisionKey: r.key,
+      source: 'rules',
+    });
+  });
 
   // 3. Extract any additional explicit constraints or responsibilities
   const extraItems = extractExtraFacts(text, confirmedQuotesLower);

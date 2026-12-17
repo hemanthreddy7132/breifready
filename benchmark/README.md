@@ -49,3 +49,23 @@ already score about 71% accuracy; the report prints that reference next to accur
 
 Recorded in `baseline-v1.1.json` (held-out: headline numbers only). `tests/benchmark.test.js`
 fails `npm test` if either split drops below this baseline.
+
+## Stage 1, fix 1 — context guard (hedging, questions, negation)
+`src/engine/contextGuard.js` rejects a pattern match when, within its own clause, it is hedged
+("maybe", "likely", "around 8 pages"), negated ("we do not need a cart") or asked ("Do you provide
+hosting?"). Hedged and asked values become **Unclear** items, so the client is asked to confirm
+them; negated items are simply not Confirmed. Negation still settles Users & roles ("No login
+needed") and Revisions ("no revisions"). Tuned on the tuning split only.
+
+| Split | Decision accuracy | Confirmed-item precision | Assumption errors | Decision F1 |
+| --- | --- | --- | --- | --- |
+| Tuning (40) | 87.9% → **91.0%** | 85.3% → **97.4%** | 17 → **1** | 75.9% → **81.7%** |
+| Held-out (22, headline only) | 87.1% → **90.5%** | 79.7% → **96.6%** | 13 → **0** | 74.8% → **79.4%** |
+
+Held-out decision F1 (79.4%) is still below its 80% target; recall is the weak side (about 68–70%):
+Users & roles, feature vocabulary, apps named only as "app", and `Rs.`/lakh budgets are still missed.
+
+**Known conflict, not hidden:** an existing regression test requires
+"Target budget around 3k USD." to stay Confirmed, while LABELLING.md general rule 2 treats
+"around" as hedged. The test was kept, so budget is exempt from the bare-approximator rule and
+`web-03` ("Budget around $800") is counted as a false Confirmed in the tuning split.
