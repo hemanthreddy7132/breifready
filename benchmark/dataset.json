@@ -1,0 +1,707 @@
+{
+  "version": "1.0.0",
+  "rules": "benchmark/LABELLING.md",
+  "requests": [
+    {
+      "id": "web-01", "tags": ["website", "vague", "sample"],
+      "text": "Hi! We need a modern, clean website built quickly. It should look professional and be user-friendly with a few pages and a contact form, etc. Need this ASAP at a reasonable price.",
+      "confirmed": { "deliverable": ["website"] },
+      "features": ["contact form"],
+      "unclear": ["modern", "clean", "quickly", "professional", "user-friendly", "a few pages", "etc.", "ASAP", "reasonable price"],
+      "notConfirmed": [],
+      "note": "Feature list Missing because of 'etc.' (rule 5)."
+    },
+    {
+      "id": "web-02", "tags": ["website", "vague"],
+      "text": "Looking for someone to redo our dental clinic website. Something fresh and simple. Not in a rush but would be nice before summer.",
+      "confirmed": { "deliverable": ["dental clinic website"] },
+      "features": [],
+      "unclear": ["fresh", "simple", "before summer"],
+      "notConfirmed": ["before summer"]
+    },
+    {
+      "id": "web-03", "tags": ["website", "tentative"],
+      "text": "I need a portfolio website for my photography. Five pages: Home, Galleries, About, Pricing, Contact. I will provide all photos and text. Budget around $800.",
+      "confirmed": {
+        "deliverable": ["portfolio website"],
+        "pageCount": ["Five pages: Home, Galleries, About, Pricing, Contact"],
+        "contentSupply": ["I will provide all photos and text"]
+      },
+      "features": [],
+      "unclear": ["around $800"],
+      "notConfirmed": ["$800"]
+    },
+    {
+      "id": "web-04", "tags": ["website", "question"],
+      "text": "We are a small law firm. We want a professional landing page with a booking calendar and a newsletter signup. Can you have it ready in 3 weeks? We already have our logo and brand guidelines.",
+      "confirmed": {
+        "deliverable": ["landing page"],
+        "featureList": ["booking calendar", "newsletter signup"],
+        "designStyle": ["brand guidelines"]
+      },
+      "features": ["booking calendar", "newsletter signup"],
+      "unclear": ["professional"],
+      "notConfirmed": ["in 3 weeks"],
+      "note": "Deadline only asked as a question. Logo alone does not settle content supply."
+    },
+    {
+      "id": "web-05", "tags": ["website", "tentative"],
+      "text": "Need a website for my bakery, nothing fancy, just something nice that works on phones. Maybe 4 or 5 pages. Please quote.",
+      "confirmed": { "deliverable": ["website"], "platform": ["works on phones"] },
+      "features": [],
+      "unclear": ["nothing fancy", "nice", "Maybe 4 or 5 pages"],
+      "notConfirmed": ["4 or 5 pages"]
+    },
+    {
+      "id": "web-06", "tags": ["website", "dates"],
+      "text": "Our NGO website is outdated. We'd like a redesign on WordPress with a donate button and an events page. Our volunteers will write the content. Deadline is 15 March 2027.",
+      "confirmed": {
+        "deliverable": ["redesign", "NGO website"],
+        "platform": ["WordPress"],
+        "featureList": ["donate button"],
+        "contentSupply": ["Our volunteers will write the content"],
+        "deadline": ["15 March 2027"]
+      },
+      "features": ["donate button"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "store-01", "tags": ["store", "sample"],
+      "text": "Hey, looking to launch an online store for our ceramic mugs on Shopify by June 15, 2026. We need 4 pages: Home, Shop, Product Detail, and About. Features needed: shopping cart, Stripe checkout, and discount codes. Budget is $3,500. We will supply all product photos, text copy, and our logo. Looking for a simple, modern look.",
+      "confirmed": {
+        "deliverable": ["online store"],
+        "platform": ["Shopify"],
+        "pageCount": ["4 pages: Home, Shop, Product Detail, and About"],
+        "featureList": ["shopping cart", "Stripe checkout", "discount codes"],
+        "deadline": ["June 15, 2026"],
+        "budget": ["$3,500"],
+        "contentSupply": ["We will supply all product photos, text copy, and our logo"]
+      },
+      "features": ["shopping cart", "Stripe checkout", "discount codes"],
+      "unclear": ["simple", "modern"],
+      "notConfirmed": []
+    },
+    {
+      "id": "store-02", "tags": ["store", "currency", "question"],
+      "text": "We sell handmade candles and want an online store that accepts payments via Stripe checkout. We don't know much about hosting, can you advise? Budget is 2k USD.",
+      "confirmed": {
+        "deliverable": ["online store"],
+        "featureList": ["Stripe checkout"],
+        "budget": ["2k USD"]
+      },
+      "features": ["Stripe checkout"],
+      "unclear": [],
+      "notConfirmed": ["hosting"]
+    },
+    {
+      "id": "store-03", "tags": ["store", "dates"],
+      "text": "Need an e-commerce site for my clothing brand on WooCommerce, around 200 products, with size filters and a wishlist. Launch by November 20, 2027. Our photographer will supply product images and we will write descriptions.",
+      "confirmed": {
+        "deliverable": ["e-commerce site"],
+        "platform": ["WooCommerce"],
+        "featureList": ["size filters", "wishlist"],
+        "deadline": ["November 20, 2027"],
+        "contentSupply": ["Our photographer will supply product images", "we will write descriptions"]
+      },
+      "features": ["size filters", "wishlist"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "store-04", "tags": ["store", "store-vs-payment"],
+      "text": "Online store with payment gateway and wallet balance for customers. Customers need accounts to see orders. Admin should manage inventory.",
+      "confirmed": {
+        "deliverable": ["Online store"],
+        "featureList": ["payment gateway", "wallet balance", "manage inventory"],
+        "usersRoles": ["Customers need accounts", "Admin should manage inventory"]
+      },
+      "features": ["payment gateway", "wallet balance", "accounts to see orders", "manage inventory"],
+      "unclear": [],
+      "notConfirmed": [],
+      "note": "A store with a wallet balance is still a store, not a payment/KYC app."
+    },
+    {
+      "id": "store-05", "tags": ["store", "currency"],
+      "text": "Can you migrate our Etsy shop to our own Shopify store? About 40 products. We want the same look as our Etsy page. Please keep it under ₹60,000.",
+      "confirmed": {
+        "deliverable": ["Shopify store"],
+        "platform": ["Shopify"],
+        "designStyle": ["same look as our Etsy page"],
+        "budget": ["under ₹60,000"]
+      },
+      "features": [],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "store-06", "tags": ["store", "vague", "open-ended"],
+      "text": "Looking to build a simple store for our coffee beans. Subscriptions, discount codes and things like that. Need it soon.",
+      "confirmed": { "deliverable": ["store for our coffee beans"] },
+      "features": ["Subscriptions", "discount codes"],
+      "unclear": ["simple", "things like that", "soon"],
+      "notConfirmed": []
+    },
+    {
+      "id": "store-07", "tags": ["store", "currency", "open-ended"],
+      "text": "We want an online store like Amazon for local farmers. Farmers and buyers will have separate accounts. Budget Rs. 3,00,000.",
+      "confirmed": {
+        "deliverable": ["online store"],
+        "usersRoles": ["Farmers and buyers will have separate accounts"],
+        "budget": ["Rs. 3,00,000"]
+      },
+      "features": [],
+      "unclear": ["like Amazon"],
+      "notConfirmed": []
+    },
+    {
+      "id": "pay-01", "tags": ["payment", "sample"],
+      "text": "We are building a cross-platform payment app (iOS and Android) with wallet transfers, Stripe payouts, KYC identity verification, and a web admin panel for compliance review. Users include customers and compliance admins. Target launch is October 1, 2026 with a $18,000 budget. We own our AWS account and domain payflow.example.com. Please make it fast and intuitive.",
+      "confirmed": {
+        "deliverable": ["payment app"],
+        "platform": ["iOS and Android", "cross-platform"],
+        "featureList": ["wallet transfers", "Stripe payouts", "KYC identity verification", "web admin panel"],
+        "usersRoles": ["Users include customers and compliance admins"],
+        "deadline": ["October 1, 2026"],
+        "budget": ["$18,000"],
+        "hostingDomain": ["We own our AWS account and domain payflow.example.com"]
+      },
+      "features": ["wallet transfers", "Stripe payouts", "KYC identity verification", "web admin panel"],
+      "unclear": ["fast", "intuitive"],
+      "notConfirmed": []
+    },
+    {
+      "id": "pay-02", "tags": ["payment", "tentative"],
+      "text": "We need a payment app with wallet and KYC. Not sure about platforms yet.",
+      "confirmed": { "deliverable": ["payment app"], "featureList": ["wallet", "KYC"] },
+      "features": ["wallet", "KYC"],
+      "unclear": ["Not sure about platforms yet"],
+      "notConfirmed": []
+    },
+    {
+      "id": "pay-03", "tags": ["payment", "currency"],
+      "text": "Build a remittance app for sending money from UK to India. Android first, iOS later. Users must pass KYC with a selfie and ID. Budget £25,000. Compliance team will review flagged transfers in an admin dashboard.",
+      "confirmed": {
+        "deliverable": ["remittance app"],
+        "platform": ["Android first"],
+        "featureList": ["KYC with a selfie and ID", "admin dashboard"],
+        "usersRoles": ["Users must pass KYC", "Compliance team will review flagged transfers"],
+        "budget": ["£25,000"]
+      },
+      "features": ["sending money", "KYC with a selfie and ID", "admin dashboard"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "pay-04", "tags": ["payment", "tentative"],
+      "text": "We're a startup exploring a crypto wallet app, maybe with staking. Budget TBD. Timeline flexible.",
+      "confirmed": { "deliverable": ["crypto wallet app"] },
+      "features": [],
+      "unclear": ["maybe with staking", "TBD", "flexible"],
+      "notConfirmed": ["staking", "Budget TBD", "Timeline flexible"]
+    },
+    {
+      "id": "pay-05", "tags": ["payment", "definition-of-done"],
+      "text": "Need an escrow payment web app for freelancers. Clients deposit, freelancers get paid when work is approved. Two-factor authentication is required. Done when it passes a security audit.",
+      "confirmed": {
+        "deliverable": ["escrow payment web app"],
+        "platform": ["web app"],
+        "featureList": ["Two-factor authentication"],
+        "usersRoles": ["Clients deposit", "freelancers get paid"],
+        "definitionOfDone": ["Done when it passes a security audit"]
+      },
+      "features": ["Two-factor authentication", "Clients deposit", "freelancers get paid when work is approved"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "mob-01", "tags": ["mobile"],
+      "text": "We want a cross-platform mobile app in Flutter for iOS and Android with push notifications and user registration. 8 screens. Launch in 10 weeks.",
+      "confirmed": {
+        "deliverable": ["mobile app"],
+        "platform": ["Flutter for iOS and Android"],
+        "featureList": ["push notifications", "user registration"],
+        "pageCount": ["8 screens"],
+        "deadline": ["in 10 weeks"]
+      },
+      "features": ["push notifications", "user registration"],
+      "unclear": [],
+      "notConfirmed": [],
+      "note": "'user registration' implies users but names no type or role, so Users and roles stays Missing."
+    },
+    {
+      "id": "mob-02", "tags": ["mobile", "open-ended"],
+      "text": "Fitness tracking app idea. Something like Strava but simpler. iPhone only. Not sure on budget.",
+      "confirmed": { "deliverable": ["Fitness tracking app"], "platform": ["iPhone only"] },
+      "features": [],
+      "unclear": ["Something like Strava", "simpler", "Not sure on budget"],
+      "notConfirmed": []
+    },
+    {
+      "id": "mob-03", "tags": ["mobile", "negation"],
+      "text": "Need an Android app for our delivery drivers to see routes and mark deliveries done. Drivers log in with phone number OTP. No customer-facing app needed.",
+      "confirmed": {
+        "deliverable": ["Android app"],
+        "platform": ["Android"],
+        "featureList": ["see routes", "mark deliveries done", "phone number OTP"],
+        "usersRoles": ["Drivers log in with phone number OTP"]
+      },
+      "features": ["see routes", "mark deliveries done", "phone number OTP"],
+      "unclear": [],
+      "notConfirmed": ["customer-facing app"]
+    },
+    {
+      "id": "mob-04", "tags": ["mobile", "tentative"],
+      "text": "We'd like a React Native app for booking yoga classes, ideally by spring. Maybe 6 screens. Instructors and students as users.",
+      "confirmed": {
+        "deliverable": ["app for booking yoga classes"],
+        "platform": ["React Native"],
+        "featureList": ["booking yoga classes"],
+        "usersRoles": ["Instructors and students as users"]
+      },
+      "features": ["booking yoga classes"],
+      "unclear": ["ideally by spring", "Maybe 6 screens"],
+      "notConfirmed": ["by spring", "6 screens"]
+    },
+    {
+      "id": "mob-05", "tags": ["mobile"],
+      "text": "App for our restaurant. Menu, table reservations, loyalty points. Needs to be on both stores. We'll send the menu and photos.",
+      "confirmed": {
+        "deliverable": ["App for our restaurant"],
+        "platform": ["on both stores"],
+        "featureList": ["Menu", "table reservations", "loyalty points"],
+        "contentSupply": ["We'll send the menu and photos"]
+      },
+      "features": ["Menu", "table reservations", "loyalty points"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "mob-06", "tags": ["mobile", "broken-english"],
+      "text": "hi need app for my shop urgent, customer can order food and pay, admin see order. pls tell cost",
+      "confirmed": {
+        "deliverable": ["app for my shop"],
+        "featureList": ["order food", "pay"],
+        "usersRoles": ["customer can order food and pay", "admin see order"]
+      },
+      "features": ["order food", "pay", "admin see order"],
+      "unclear": ["urgent"],
+      "notConfirmed": ["cost"]
+    },
+    {
+      "id": "dash-01", "tags": ["dashboard", "complete", "sample"],
+      "text": "Project brief for our B2B analytics dashboard web app on React. We need 5 screens: Login, Overview, Reports, Team Settings, and Billing. Required features: CSV export, role-based access control, and SSO login. Deadline is September 10, 2026. Budget is $12,000. Client will supply all copy, brand icons, and logo; follow our attached Figma design system. Hosting on our Vercel account with domain app.northstar.io. Users and roles: Admin, Analyst, and Viewer. Definition of done: deployed to production with all unit tests passing and handover documentation delivered. Includes 2 rounds of revisions.",
+      "confirmed": {
+        "deliverable": ["analytics dashboard"],
+        "platform": ["React", "web app"],
+        "pageCount": ["5 screens: Login, Overview, Reports, Team Settings, and Billing"],
+        "featureList": ["CSV export", "role-based access control", "SSO login"],
+        "deadline": ["September 10, 2026"],
+        "budget": ["$12,000"],
+        "contentSupply": ["Client will supply all copy, brand icons, and logo"],
+        "designStyle": ["follow our attached Figma design system"],
+        "hostingDomain": ["Hosting on our Vercel account with domain app.northstar.io"],
+        "usersRoles": ["Admin, Analyst, and Viewer"],
+        "definitionOfDone": ["deployed to production with all unit tests passing and handover documentation delivered"],
+        "revisions": ["2 rounds of revisions"]
+      },
+      "features": ["CSV export", "role-based access control", "SSO login"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "dash-02", "tags": ["dashboard"],
+      "text": "We need an internal dashboard to track warehouse stock across 3 sites. Managers and staff need different permissions. Data comes from our existing PostgreSQL database.",
+      "confirmed": {
+        "deliverable": ["internal dashboard"],
+        "featureList": ["track warehouse stock"],
+        "usersRoles": ["Managers and staff need different permissions"]
+      },
+      "features": ["track warehouse stock"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "dash-03", "tags": ["dashboard", "dates"],
+      "text": "Admin panel for our SaaS so support can refund users and reset passwords. Must be done before our Series A demo on 2027-04-30. Our designer will hand over Figma mockups.",
+      "confirmed": {
+        "deliverable": ["Admin panel"],
+        "featureList": ["refund users", "reset passwords"],
+        "usersRoles": ["support can refund users"],
+        "deadline": ["2027-04-30"],
+        "designStyle": ["Figma mockups"]
+      },
+      "features": ["refund users", "reset passwords"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "dash-04", "tags": ["dashboard"],
+      "text": "Build a sales KPI dashboard with charts and PDF export. Viewer and editor roles. 3 revision rounds included. We will host it on AWS.",
+      "confirmed": {
+        "deliverable": ["sales KPI dashboard"],
+        "featureList": ["charts", "PDF export"],
+        "usersRoles": ["Viewer and editor roles"],
+        "revisions": ["3 revision rounds"],
+        "hostingDomain": ["We will host it on AWS"]
+      },
+      "features": ["charts", "PDF export"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "dash-05", "tags": ["dashboard", "open-ended", "tentative"],
+      "text": "Looking for a dashboard like Notion for our team, with tasks and docs and more. Budget is flexible.",
+      "confirmed": { "deliverable": ["dashboard"] },
+      "features": ["tasks", "docs"],
+      "unclear": ["like Notion", "and more", "flexible"],
+      "notConfirmed": ["Budget is flexible"]
+    },
+    {
+      "id": "dash-06", "tags": ["dashboard", "constraints"],
+      "text": "We need a web portal for patients to view lab results. HIPAA compliance is required. Patients and lab staff are the only users. Accessibility must meet WCAG 2.1 AA.",
+      "confirmed": {
+        "deliverable": ["web portal"],
+        "platform": ["web portal"],
+        "featureList": ["view lab results"],
+        "usersRoles": ["Patients and lab staff are the only users"]
+      },
+      "features": ["view lab results"],
+      "unclear": [],
+      "notConfirmed": []
+    },
+    {
+      "id": "neg-01", "tags": ["negation"],
+      "text": "We need a mobile app, not a website. No login needed. We do not need a shopping cart or checkout.",
+      "confirmed": { "deliverable": ["mobile app"], "usersRoles": ["No login needed"] },
+      "features": [],
+      "unclear": [],
+      "notConfirmed": ["website", "shopping cart", "checkout"]
+    },
+    {
+      "id": "neg-02", "tags": ["negation"],
+      "text": "We don't want push notifications and no user login is required. Just a simple info website with 3 pages.",
+      "confirmed": {
+        "deliverable": ["info website"],
+        "pageCount": ["3 pages"],
+        "usersRoles": ["no user login is required"]
+      },
+      "features": [],
+      "unclear": ["simple"],
+      "notConfirmed": ["push notifications", "user login"]
+    },
+    {
+      "id": "neg-03", "tags": ["negation", "tentative"],
+      "text": "We have no idea about hosting or the domain yet. Not sure who will provide the images. The site itself is a landing page for our app launch.",
+      "confirmed": { "deliverable": ["landing page"] },
+      "features": [],
+      "unclear": ["no idea about hosting or the domain yet", "Not sure who will provide the images"],
+      "notConfirmed": ["hosting", "domain", "provide the images"]
+    },
+    {
+      "id": "neg-04", "tags": ["negation", "currency"],
+      "text": "No revisions beyond the first draft please — we have a tight budget of $1,200. Without SSO. Without a blog.",
+      "confirmed": {
+        "revisions": ["No revisions beyond the first draft"],
+        "budget": ["$1,200"]
+      },
+      "features": [],
+      "unclear": [],
+      "notConfirmed": ["SSO", "blog"],
+      "note": "'No revisions beyond the first draft' settles revisions at zero extra rounds."
+    },
+    {
+      "id": "neg-05", "tags": ["negation"],
+      "text": "We never asked for an admin panel; the dashboard is read-only for everyone. There's no deadline pressure.",
+      "confirmed": {
+        "deliverable": ["dashboard"],
+        "usersRoles": ["the dashboard is read-only for everyone"]
+      },
+      "features": [],
+      "unclear": ["no deadline pressure"],
+      "notConfirmed": ["admin panel"]
+    },
+    {
+      "id": "neg-06", "tags": ["negation"],
+      "text": "We aren't using Shopify anymore and won't need PayPal. We'd like a custom Next.js store with Stripe checkout.",
+      "confirmed": {
+        "deliverable": ["custom Next.js store"],
+        "platform": ["Next.js"],
+        "featureList": ["Stripe checkout"]
+      },
+      "features": ["Stripe checkout"],
+      "unclear": [],
+      "notConfirmed": ["Shopify", "PayPal"]
+    },
+    {
+      "id": "tent-01", "tags": ["tentative"],
+      "text": "We need a website, maybe 5 screens, possibly by March 5, 2027 and maybe around $5k budget.",
+      "confirmed": { "deliverable": ["website"] },
+      "features": [],
+      "unclear": ["maybe 5 screens", "possibly by March 5, 2027", "maybe around $5k"],
+      "notConfirmed": ["5 screens", "March 5, 2027", "$5k"]
+    },
+    {
+      "id": "tent-02", "tags": ["tentative", "currency"],
+      "text": "Ideally we'd launch in Q3 2027, budget roughly €10,000, perhaps 2 rounds of revisions. It's a booking website for our hotel.",
+      "confirmed": { "deliverable": ["booking website"] },
+      "features": [],
+      "unclear": ["Ideally", "roughly €10,000", "perhaps 2 rounds of revisions"],
+      "notConfirmed": ["Q3 2027", "€10,000", "2 rounds of revisions"]
+    },
+    {
+      "id": "tent-03", "tags": ["tentative", "question"],
+      "text": "Not sure how many revisions, maybe 2 rounds of revisions? We also might want a blog later.",
+      "confirmed": {},
+      "features": [],
+      "unclear": ["Not sure how many revisions", "might want a blog later"],
+      "notConfirmed": ["2 rounds of revisions", "blog"]
+    },
+    {
+      "id": "tent-04", "tags": ["tentative"],
+      "text": "We are thinking of maybe an iOS app, or possibly a web app, haven't decided. Hopefully under $20k.",
+      "confirmed": {},
+      "features": [],
+      "unclear": ["maybe an iOS app", "possibly a web app", "Hopefully under $20k"],
+      "notConfirmed": ["iOS app", "web app", "$20k"]
+    },
+    {
+      "id": "tent-05", "tags": ["tentative"],
+      "text": "The deadline is probably end of May 2027 but could slip. Hosting will likely be on Netlify.",
+      "confirmed": {},
+      "features": [],
+      "unclear": ["probably", "could slip", "likely"],
+      "notConfirmed": ["end of May 2027", "Netlify"]
+    },
+    {
+      "id": "tent-06", "tags": ["tentative", "currency"],
+      "text": "Our tentative budget is $4,000 - $6,000 and we're aiming for about 10 pages for the company website.",
+      "confirmed": { "deliverable": ["company website"] },
+      "features": [],
+      "unclear": ["tentative budget", "about 10 pages"],
+      "notConfirmed": ["$4,000 - $6,000", "10 pages"]
+    },
+    {
+      "id": "cur-01", "tags": ["currency"],
+      "text": "Need a landing page. Budget 3k USD.",
+      "confirmed": { "deliverable": ["landing page"], "budget": ["3k USD"] },
+      "features": [], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "cur-02", "tags": ["currency"],
+      "text": "Need a landing page. Budget Rs. 50,000 only.",
+      "confirmed": { "deliverable": ["landing page"], "budget": ["Rs. 50,000"] },
+      "features": [], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "cur-03", "tags": ["currency", "dates"],
+      "text": "Corporate website for our CA firm, budget is 50000 rupees, delivery within 30 days.",
+      "confirmed": {
+        "deliverable": ["Corporate website"],
+        "budget": ["50000 rupees"],
+        "deadline": ["within 30 days"]
+      },
+      "features": [], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "cur-04", "tags": ["currency"],
+      "text": "We can pay €2.500 for a one-page site in German and English. Our agency will provide the copy.",
+      "confirmed": {
+        "deliverable": ["one-page site"],
+        "pageCount": ["one-page"],
+        "budget": ["€2.500"],
+        "contentSupply": ["Our agency will provide the copy"]
+      },
+      "features": [], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "cur-05", "tags": ["currency", "mobile"],
+      "text": "Budget: 1.5 lakh INR for an Android app MVP with login and chat.",
+      "confirmed": {
+        "deliverable": ["Android app MVP"],
+        "platform": ["Android"],
+        "budget": ["1.5 lakh INR"],
+        "featureList": ["login", "chat"]
+      },
+      "features": ["login", "chat"], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "cur-06", "tags": ["currency"],
+      "text": "We pay $45/hour, capped at 60 hours, for a Webflow site refresh.",
+      "confirmed": {
+        "deliverable": ["Webflow site refresh"],
+        "platform": ["Webflow"],
+        "budget": ["$45/hour, capped at 60 hours"]
+      },
+      "features": [], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "q-01", "tags": ["question"],
+      "text": "Can you do it by June 1, 2027? Is $500 enough for a small website?",
+      "confirmed": { "deliverable": ["website"] },
+      "features": [], "unclear": [],
+      "notConfirmed": ["June 1, 2027", "$500"]
+    },
+    {
+      "id": "q-02", "tags": ["question"],
+      "text": "Would Shopify or WordPress be better for us? How many pages do you think we need? We sell organic tea.",
+      "confirmed": {},
+      "features": [], "unclear": [],
+      "notConfirmed": ["Shopify", "WordPress"]
+    },
+    {
+      "id": "q-03", "tags": ["question"],
+      "text": "Do you provide hosting? Should we buy the domain ourselves? We want a website for our gym with class schedules.",
+      "confirmed": { "deliverable": ["website"], "featureList": ["class schedules"] },
+      "features": ["class schedules"], "unclear": [],
+      "notConfirmed": ["hosting", "domain"]
+    },
+    {
+      "id": "full-02", "tags": ["complete"],
+      "text": "Build a marketing website on Webflow with 6 pages: Home, Features, Pricing, Blog, About, Contact. Features: contact form, newsletter signup and search bar. Deadline is August 15, 2027. Budget is $6,500. We will provide all copy and images. Match our existing brand guidelines. We own the domain and will host on Webflow. Public visitors only, no accounts. Done when Lighthouse score > 90 on all pages. Includes 3 rounds of revisions.",
+      "confirmed": {
+        "deliverable": ["marketing website"],
+        "platform": ["Webflow"],
+        "pageCount": ["6 pages: Home, Features, Pricing, Blog, About, Contact"],
+        "featureList": ["contact form", "newsletter signup", "search bar"],
+        "deadline": ["August 15, 2027"],
+        "budget": ["$6,500"],
+        "contentSupply": ["We will provide all copy and images"],
+        "designStyle": ["Match our existing brand guidelines"],
+        "hostingDomain": ["We own the domain and will host on Webflow"],
+        "usersRoles": ["Public visitors only, no accounts"],
+        "definitionOfDone": ["Done when Lighthouse score > 90 on all pages"],
+        "revisions": ["3 rounds of revisions"]
+      },
+      "features": ["contact form", "newsletter signup", "search bar"],
+      "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "full-03", "tags": ["complete", "mobile"],
+      "text": "iOS and Android app in React Native for our gym chain. 7 screens: Login, Home, Classes, Booking, Profile, Payments, Settings. Features: class booking, Stripe payments, push notifications. Launch by 1 February 2028. Budget $30,000. Gym staff will supply class descriptions and photos. Follow our Figma file. Backend hosted on our AWS account. Users: members and gym admins. Acceptance criteria: all flows pass QA on iPhone 13 and Pixel 7. Two rounds of revisions.",
+      "confirmed": {
+        "deliverable": ["iOS and Android app"],
+        "platform": ["React Native", "iOS and Android"],
+        "pageCount": ["7 screens: Login, Home, Classes, Booking, Profile, Payments, Settings"],
+        "featureList": ["class booking", "Stripe payments", "push notifications"],
+        "deadline": ["1 February 2028"],
+        "budget": ["$30,000"],
+        "contentSupply": ["Gym staff will supply class descriptions and photos"],
+        "designStyle": ["Follow our Figma file"],
+        "hostingDomain": ["Backend hosted on our AWS account"],
+        "usersRoles": ["Users: members and gym admins"],
+        "definitionOfDone": ["Acceptance criteria: all flows pass QA on iPhone 13 and Pixel 7"],
+        "revisions": ["Two rounds of revisions"]
+      },
+      "features": ["class booking", "Stripe payments", "push notifications"],
+      "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "full-04", "tags": ["complete", "store", "currency"],
+      "text": "We need a Shopify online store for our tea brand with 5 pages (Home, Shop, Product, About, Contact), shopping cart, discount codes and PayPal. Deadline: 30 June 2027. Budget: £4,000. We provide all photos and product text. Use our brand book. Domain tealeaf.co.uk is ours; hosting is on Shopify. Customers checkout as guests; one admin account for us. Done when 20 products are live and a test order succeeds. 2 revision rounds.",
+      "confirmed": {
+        "deliverable": ["Shopify online store"],
+        "platform": ["Shopify"],
+        "pageCount": ["5 pages (Home, Shop, Product, About, Contact)"],
+        "featureList": ["shopping cart", "discount codes", "PayPal"],
+        "deadline": ["30 June 2027"],
+        "budget": ["£4,000"],
+        "contentSupply": ["We provide all photos and product text"],
+        "designStyle": ["Use our brand book"],
+        "hostingDomain": ["Domain tealeaf.co.uk is ours", "hosting is on Shopify"],
+        "usersRoles": ["Customers checkout as guests; one admin account for us"],
+        "definitionOfDone": ["Done when 20 products are live and a test order succeeds"],
+        "revisions": ["2 revision rounds"]
+      },
+      "features": ["shopping cart", "discount codes", "PayPal"],
+      "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "broken-01", "tags": ["broken-english", "currency"],
+      "text": "sir i want website for my coaching center, 5 page, student can see timetable. my nephew give all photo. budget 15000 rs.",
+      "confirmed": {
+        "deliverable": ["website"],
+        "pageCount": ["5 page"],
+        "featureList": ["student can see timetable"],
+        "contentSupply": ["my nephew give all photo"],
+        "budget": ["15000 rs"],
+        "usersRoles": ["student can see timetable"]
+      },
+      "features": ["student can see timetable"], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "broken-02", "tags": ["broken-english", "open-ended"],
+      "text": "plz make app like uber for bike taxi in our town asap, cost?? android only",
+      "confirmed": { "deliverable": ["app like uber for bike taxi"], "platform": ["android only"] },
+      "features": [],
+      "unclear": ["like uber", "asap"],
+      "notConfirmed": ["cost"]
+    },
+    {
+      "id": "broken-03", "tags": ["broken-english", "store"],
+      "text": "need shop website.. sell saree.. payment upi.. delivery all india.. we give photos",
+      "confirmed": {
+        "deliverable": ["shop website"],
+        "featureList": ["payment upi"],
+        "contentSupply": ["we give photos"]
+      },
+      "features": ["payment upi"], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "broken-04", "tags": ["broken-english", "tentative"],
+      "text": "Hello dear, we are wanting the website with good looking and fast loading, around 8-10 pages, and also the admin to update the products by self.",
+      "confirmed": {
+        "deliverable": ["website"],
+        "featureList": ["admin to update the products"],
+        "usersRoles": ["the admin to update the products"]
+      },
+      "features": ["admin to update the products"],
+      "unclear": ["good looking", "fast loading", "around 8-10 pages"],
+      "notConfirmed": ["8-10 pages"]
+    },
+    {
+      "id": "dates-01", "tags": ["dates", "responsibilities"],
+      "text": "Deadline is March 3, 2027. We will handle the hosting setup. You will write all the copy. Client will provide photos. It's a website for a dental clinic.",
+      "confirmed": {
+        "deliverable": ["website"],
+        "deadline": ["Deadline is March 3, 2027"],
+        "hostingDomain": ["We will handle the hosting setup"],
+        "contentSupply": ["You will write all the copy", "Client will provide photos"]
+      },
+      "features": [], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "dates-02", "tags": ["dates", "responsibilities"],
+      "text": "Phase 1 must be live by 2027-01-31 and phase 2 by end of April 2027. Our IT team will manage the domain and SSL. This is for our hospital appointment booking web app.",
+      "confirmed": {
+        "deliverable": ["hospital appointment booking web app"],
+        "platform": ["web app"],
+        "featureList": ["appointment booking"],
+        "deadline": ["2027-01-31", "end of April 2027"],
+        "hostingDomain": ["Our IT team will manage the domain and SSL"]
+      },
+      "features": ["appointment booking"], "unclear": [], "notConfirmed": []
+    },
+    {
+      "id": "misc-01", "tags": ["vague", "website"],
+      "text": "Hey! Want a modern, sleek site like Apple's for our audio brand. Something polished. We'll figure out the rest later.",
+      "confirmed": { "deliverable": ["site"] },
+      "features": [],
+      "unclear": ["modern", "sleek", "like Apple's", "polished", "figure out the rest later"],
+      "notConfirmed": [],
+      "note": "A brand comparison is not a design artifact, so Design style stays Missing."
+    },
+    {
+      "id": "misc-02", "tags": ["api", "definition-of-done"],
+      "text": "We need an API only — a REST API for our partners to fetch product prices, documented with OpenAPI. Partners authenticate with API keys. Done when partners can call it from Postman with the docs.",
+      "confirmed": {
+        "deliverable": ["REST API"],
+        "featureList": ["fetch product prices", "documented with OpenAPI"],
+        "usersRoles": ["Partners authenticate with API keys"],
+        "definitionOfDone": ["Done when partners can call it from Postman with the docs"]
+      },
+      "features": ["fetch product prices", "documented with OpenAPI", "authenticate with API keys"],
+      "unclear": [], "notConfirmed": []
+    }
+  ]
+}
