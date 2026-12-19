@@ -10,6 +10,7 @@ export function Header({
   backendHealth,
   healthChecking,
   serverWaking = false,
+  onOpenConnectDevice,
 }) {
   const allVerified =
     validatorStats.failedQuotes === 0 && validatorStats.totalAttemptedQuotes > 0;
@@ -143,6 +144,34 @@ export function Header({
                 : 'AI Assist (Unavailable)'}
             </span>
           </button>
+
+          {/* Top-bar Device Pairing Actions: Connect Device (QR/Code/Link) + Join with Code (/pair) */}
+          <button
+            type="button"
+            data-testid="header-connect-device-btn"
+            onClick={onOpenConnectDevice}
+            title="Pair another device using QR code, 6-digit code, or direct link"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+          >
+            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <rect x="2" y="3" width="14" height="10" rx="2" />
+              <path d="M8 17h2M18 8h2a2 2 0 012 2v9a2 2 0 01-2 2h-4a2 2 0 01-2-2v-3" />
+            </svg>
+            <span>Connect Device</span>
+          </button>
+
+          <a
+            href="/pair"
+            data-testid="header-join-device-btn"
+            title="Enter a 6-digit code to connect this device to an existing project"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
+            </svg>
+            <span>Join with Code</span>
+          </a>
 
           {/* Light / Dark Mode Toggle */}
           <button

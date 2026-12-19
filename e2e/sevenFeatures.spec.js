@@ -173,6 +173,15 @@ test.describe('Round 3 Seven Major Features E2E', () => {
     await page.getByTestId('request-approval-btn').click();
     await expect(page.getByTestId('owner-approval-status')).toContainText('Pending client approval');
 
+    // Top-bar Connect Device button opens modal and generates QR + 6-digit code, Join with Code links to /pair
+    await expect(page.getByTestId('header-join-device-btn')).toHaveAttribute('href', '/pair');
+    await page.getByTestId('header-connect-device-btn').click();
+    await expect(page.getByTestId('connect-device-modal')).toBeVisible();
+    await page.getByTestId('modal-generate-pair-btn').click();
+    await expect(page.getByTestId('modal-pair-code')).toHaveText('482913');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByTestId('connect-device-modal')).toHaveCount(0);
+
     // Feature 7: Generate QR & 6-digit pairing code
     await page.getByTestId('generate-pair-code-btn').click();
     await expect(page.getByTestId('generated-pair-code')).toHaveText('482913');

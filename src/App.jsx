@@ -22,6 +22,7 @@ import { ExportBar } from './components/ExportBar.jsx';
 import { ScopeChangePanel } from './components/ScopeChangePanel.jsx';
 import { ConflictDetectorPanel } from './components/ConflictDetectorPanel.jsx';
 import { CloudSyncPanel } from './components/CloudSyncPanel.jsx';
+import { ConnectDeviceModal } from './components/ConnectDeviceModal.jsx';
 import { detectConflicts } from './engine/conflictDetector.js';
 import {
   applyManualEditsToOutputs,
@@ -127,6 +128,7 @@ export default function App() {
   const [acknowledgedScopeIds, setAcknowledgedScopeIds] = useState([]);
   const [conflictResolutions, setConflictResolutions] = useState({});
   const [cloudApproval, setCloudApproval] = useState(null);
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
 
   // Client reply loop (Stage 2): versions live in this browser only.
   const storeRef = useRef(null);
@@ -986,6 +988,7 @@ export default function App() {
         backendHealth={backendHealth}
         healthChecking={healthChecking}
         serverWaking={serverWake === 'waking'}
+        onOpenConnectDevice={() => setConnectModalOpen(true)}
       />
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
@@ -1257,6 +1260,24 @@ export default function App() {
         error={saveError}
         onConfirm={handleConfirmSaveBrief}
         onCancel={() => setSaveModalOpen(false)}
+      />
+
+      <ConnectDeviceModal
+        open={connectModalOpen}
+        onClose={() => setConnectModalOpen(false)}
+        cloudAvailable={Boolean(
+          backendHealth.online &&
+            (backendHealth.cloudProjects?.available ?? backendHealth.database?.available)
+        )}
+        hasAnalysedContent={hasAnalysedContent}
+        chain={cloudReadyChain}
+        briefTitle={
+          briefFields.find((f) => f.key === 'deliverable')?.value !== 'To be confirmed'
+            ? briefFields.find((f) => f.key === 'deliverable')?.value
+            : 'Project Brief'
+        }
+        onCopyText={handleCopyText}
+        onCloudLinked={() => showToast('Cloud sync enabled for device pairing.')}
       />
 
       <Toast message={toastMessage} />
