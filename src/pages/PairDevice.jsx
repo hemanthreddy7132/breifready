@@ -76,8 +76,9 @@ export default function PairDevice({ initialCode = '' }) {
   };
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md items-center px-4 py-12">
-      <div className="w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <main className="mx-auto flex min-h-screen max-w-md items-center px-4 py-12">
+        <div className="w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <p className="text-xs font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
           BriefReady · Secure Device Pairing
         </p>
@@ -144,5 +145,6 @@ export default function PairDevice({ initialCode = '' }) {
         )}
       </div>
     </main>
+    </div>
   );
 }
